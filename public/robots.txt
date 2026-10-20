@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /public/
+Disallow: /tickets/
+Disallow: /restablecer-contrasena
+Disallow: /verificar-correo
+
+Sitemap: https://thebusinessticket.com/sitemap.xml

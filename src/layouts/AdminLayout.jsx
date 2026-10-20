@@ -309,7 +309,7 @@ function AdminLayout() {
     {
       label: "Categorías",
       path: "/sistemas",
-      roles: ["administrador", "admin"],
+      roles: ["administrador", "admin", "supervisor"],
       icon: <AppsIcon fontSize="small" />,
     },
     {

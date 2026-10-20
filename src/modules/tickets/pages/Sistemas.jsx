@@ -42,6 +42,8 @@ const API_ORIGIN = "https://api.thebusinessticket.com";
 
 function Sistemas() {
   const [sistemas, setSistemas] = useState([]);
+  const [busqueda, setBusqueda] = useState("");
+  const sistemasFiltrados = sistemas.filter((item) => `${item.nombre} ${item.descripcion || ""} ${item.prefijo || ""}`.toLocaleLowerCase("es").includes(busqueda.trim().toLocaleLowerCase("es")));
 
   const [formulario, setFormulario] = useState({
     nombre: "",
@@ -421,22 +423,7 @@ function Sistemas() {
           </Stack>
         </Box>
 
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={abrirModalCrear}
-          sx={{
-            minHeight: 42,
-            borderRadius: 2,
-            textTransform: "none",
-            fontWeight: 900,
-            px: 2.25,
-            boxShadow: "none",
-            alignSelf: { xs: "stretch", sm: "center" },
-          }}
-        >
-          Nueva categoría
-        </Button>
+
       </Box>
 
       {error && (
@@ -456,17 +443,14 @@ function Sistemas() {
       )}
 
       {/* CATEGORÍAS REGISTRADAS */}
-      <Box mb={2}>
-        <Typography fontWeight={900} sx={{ fontSize: { xs: 18, md: 20 } }}>
-          Categorías registradas
-        </Typography>
-
-        <Typography variant="body2" color="text.secondary">
-          Consulta, edita, configura o elimina cada categoría.
-        </Typography>
-      </Box>
-
-      {sistemas.length === 0 ? (
+      <Paper sx={{ p: { xs: 1.5, sm: 2, md: 3 }, borderRadius: 3, boxShadow: 1, border: "1px solid #e5e7eb" }}>
+        <Box sx={{ mb: 3, display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 2, alignItems: { sm: "center" }, justifyContent: "space-between", width: "100%" }}>
+          <Box><Typography fontWeight={800} sx={{ fontSize: 20 }}>Categorías registradas</Typography><Typography variant="body2" color="text.secondary">Consulta, edita y configura las categorías de tus tickets.</Typography></Box>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={abrirModalCrear} sx={{ ml: { sm: "auto" }, flexShrink: 0, borderRadius: 2.5, textTransform: "none", fontWeight: 700, whiteSpace: "nowrap", boxShadow: "none" }}>Nueva categoría</Button>
+        </Box>
+        <TextField fullWidth size="small" label="Buscar categoría" placeholder="Nombre, descripción o prefijo" value={busqueda} onChange={(event) => setBusqueda(event.target.value)} sx={{ mb: 3 }} />
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Mostrando {sistemasFiltrados.length} resultado(s).</Typography>
+      {sistemasFiltrados.length === 0 ? (
         <Paper
           sx={{
             p: 4,
@@ -552,7 +536,7 @@ function Sistemas() {
                 </TableHead>
 
                 <TableBody>
-                  {sistemas.map((sistema) => {
+                  {sistemasFiltrados.map((sistema) => {
                     const logoUrl = obtenerLogoUrl(
                       sistema.logo_url || sistema.logo,
                     );
@@ -851,7 +835,7 @@ function Sistemas() {
               display: { xs: "flex", md: "none" },
             }}
           >
-            {sistemas.map((sistema) => {
+            {sistemasFiltrados.map((sistema) => {
               const logoUrl = obtenerLogoUrl(
                 sistema.logo_url || sistema.logo,
               );
@@ -1134,6 +1118,8 @@ function Sistemas() {
         </>
       )}
 
+      </Paper>
+
       {/* MODAL CREAR / EDITAR CATEGORÍA */}
       <Dialog
         open={modalAbierto}
@@ -1208,7 +1194,7 @@ function Sistemas() {
             )}
 
             <Grid container spacing={2}>
-              <Grid item xs={12} md={6}>
+              <Grid size={{ xs: 12, md: 6 }}>
                 <TextField
                   fullWidth
                   label="Nombre de la categoría"
@@ -1221,7 +1207,7 @@ function Sistemas() {
                 />
               </Grid>
 
-              <Grid item xs={12} md={6}>
+              <Grid size={{ xs: 12, md: 6 }}>
                 <TextField
                   fullWidth
                   label="Prefijo"
@@ -1239,7 +1225,7 @@ function Sistemas() {
                 />
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={{ xs: 12 }}>
                 <TextField
                   fullWidth
                   label="Descripción"
@@ -1254,7 +1240,7 @@ function Sistemas() {
                 />
               </Grid>
 
-              <Grid item xs={12} md={6}>
+              <Grid size={{ xs: 12, md: 6 }}>
                 <Button
                   variant="outlined"
                   component="label"
@@ -1291,7 +1277,7 @@ function Sistemas() {
                 </Typography>
               </Grid>
 
-              <Grid item xs={12} md={6}>
+              <Grid size={{ xs: 12, md: 6 }}>
                 <Box
                   sx={{
                     minHeight: 72,

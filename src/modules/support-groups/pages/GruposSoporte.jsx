@@ -19,6 +19,12 @@ import {
   MenuItem,
   Paper,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   TablePagination,
   TextField,
   Tooltip,
@@ -28,6 +34,9 @@ import {
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import CloseIcon from "@mui/icons-material/Close";
+import AddIcon from "@mui/icons-material/Add";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import GroupAddOutlinedIcon from "@mui/icons-material/GroupAddOutlined";
 
 const normalizarRol = (rol) => {
   return String(rol || "")
@@ -43,6 +52,9 @@ const normalizarTexto = (valor) => {
 
 function GruposSoporte() {
   const { user } = useAuth();
+  const [miembrosDialog, setMiembrosDialog] = useState(null);
+  const [categoriasGrupoId, setCategoriasGrupoId] = useState(null);
+  const [busquedaCategoria, setBusquedaCategoria] = useState("");
 
   const rolesBase = Array.isArray(user?.roles) ? user.roles : [];
   const rolEmpresa = user?.company_role || user?.role || null;
@@ -58,7 +70,10 @@ function GruposSoporte() {
   const isSupervisor = rolesNormalizados.includes("supervisor");
   const puedeGestionar = isAdmin || isSupervisor;
 
+  const [crearAbierto, setCrearAbierto] = useState(false);
   const [grupos, setGrupos] = useState([]);
+  const grupoCategorias = grupos.find((grupo) => grupo.id === categoriasGrupoId);
+  const grupoMiembros = grupos.find((grupo) => grupo.id === miembrosDialog?.id);
   const [miembros, setMiembros] = useState([]);
   const [categoriasDisponibles, setCategoriasDisponibles] = useState([]);
   const [categoriasActivas, setCategoriasActivas] = useState([]);
@@ -103,7 +118,7 @@ function GruposSoporte() {
       return [];
     }
 
-    return categoriasActivas;
+    return [...new Map([...categoriasActivas, ...(grupoEditando.systems || [])].map((item) => [Number(item.id), item])).values()];
   }, [grupoEditando, categoriasActivas]);
 
   useEffect(() => {
@@ -154,9 +169,7 @@ function GruposSoporte() {
 
       setCategoriasActivas(activas);
 
-      setCategoriasDisponibles(
-        activas.filter((categoria) => !categoria.support_group_id),
-      );
+      setCategoriasDisponibles(activas);
     } catch (error) {
       console.log("ERROR CATEGORIAS:", error.response?.data || error);
       setCategoriasActivas([]);
@@ -243,6 +256,7 @@ function GruposSoporte() {
         system_ids: [],
       });
 
+      setCrearAbierto(false);
       setOk("Grupo creado correctamente.");
       await obtenerDatos();
     } catch (error) {
@@ -564,6 +578,7 @@ function GruposSoporte() {
   return (
     <Box>
       <Box
+        sx={{ pb: 1 }}
         mb={3}
         display="flex"
         flexDirection={{ xs: "column", sm: "row" }}
@@ -597,6 +612,8 @@ function GruposSoporte() {
         />
       </Box>
 
+
+
       {error && (
         <Alert severity="error" sx={{ mb: 3 }}>
           {error}
@@ -616,142 +633,45 @@ function GruposSoporte() {
       )}
 
       {puedeGestionar && (
-        <Paper
-          sx={{
-            p: { xs: 1.5, sm: 2, md: 3 },
-            borderRadius: 3,
-            boxShadow: 1,
-            mb: 4,
-            border: "1px solid #e5e7eb",
-          }}
-        >
-          <Box mb={2}>
-            <Typography fontWeight={900} sx={{ fontSize: { xs: 18, md: 20 } }}>
-              Crear grupo
-            </Typography>
-
-            <Typography variant="body2" color="text.secondary">
-              Crea un grupo para organizar a los agentes que atenderán tickets
-              por área o especialidad.
-            </Typography>
-          </Box>
-
-          <Box component="form" onSubmit={crearGrupo}>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, md: 5 }}>
-                <TextField
-                  fullWidth
-                  label="Nombre del grupo"
-                  name="nombre"
-                  value={formulario.nombre}
-                  onChange={cambiarValor}
-                  required
-                  disabled={cargando}
-                  size="small"
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, md: 7 }}>
-                <TextField
-                  fullWidth
-                  label="Descripción del grupo"
-                  name="descripcion"
-                  value={formulario.descripcion}
-                  onChange={cambiarValor}
-                  disabled={cargando}
-                  size="small"
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12 }}>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  label="Categorías que atenderá este grupo"
-                  value={
-                    Array.isArray(formulario.system_ids)
-                      ? formulario.system_ids
-                      : []
-                  }
-                  onChange={cambiarCategorias}
-                  disabled={cargando || categoriasDisponibles.length === 0}
-                  SelectProps={{
-                    multiple: true,
-                    renderValue: (seleccionadas) => {
-                      const ids = (
-                        Array.isArray(seleccionadas)
-                          ? seleccionadas
-                          : [seleccionadas]
-                      ).map((id) => Number(id));
-
-                      return categoriasDisponibles
-                        .filter((categoria) =>
-                          ids.includes(Number(categoria.id)),
-                        )
-                        .map((categoria) => categoria.nombre)
-                        .join(", ");
-                    },
-                  }}
-                  helperText={
-                    categoriasDisponibles.length
-                      ? "Selecciona una o varias categorías que serán atendidas por este grupo."
-                      : "Todas las categorías activas ya tienen un grupo de soporte asignado."
-                  }
-                >
-                  {categoriasDisponibles.map((categoria) => (
-                    <MenuItem key={categoria.id} value={Number(categoria.id)}>
-                      {categoria.nombre}
-                      {categoria.prefijo ? ` (${categoria.prefijo})` : ""}
-                    </MenuItem>
-                  ))}
+        <Dialog open={crearAbierto} onClose={() => { if (!cargando) setCrearAbierto(false); }} fullWidth maxWidth="sm" aria-labelledby="nuevo-grupo-titulo" slotProps={{ paper: { sx: { borderRadius: 4, overflow: "hidden", boxShadow: "0 24px 80px rgba(15,23,42,.2)", m: { xs: 1.5, sm: 4 }, width: { xs: "calc(100% - 24px)", sm: "100%" }, maxHeight: "calc(100dvh - 32px)" } } }}>
+          <Box component="form" onSubmit={crearGrupo} sx={{ display: "flex", flexDirection: "column", maxHeight: "inherit", minHeight: 0 }}>
+            <DialogTitle sx={{ px: { xs: 2, sm: 3 }, py: 3, bgcolor: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+              <Box sx={{ display: "flex", justifyContent: "space-between", gap: 2, alignItems: "flex-start" }}>
+                <Box sx={{ display: "flex", gap: 1.5 }}>
+                  <Box sx={{ width: 44, height: 44, borderRadius: 3, bgcolor: "#e8f0ff", color: "#2563eb", display: { xs: "none", sm: "grid" }, placeItems: "center", flexShrink: 0 }}><GroupAddOutlinedIcon /></Box>
+                  <Box><Typography id="nuevo-grupo-titulo" component="div" sx={{ fontSize: 20, fontWeight: 900, color: "#0f172a" }}>Nuevo grupo de soporte</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Organiza un equipo y define las categorías que atenderá.</Typography></Box>
+                </Box>
+                <IconButton aria-label="Cerrar nuevo grupo" disabled={cargando} onClick={() => setCrearAbierto(false)} size="small" sx={{ bgcolor: "white", border: "1px solid #e2e8f0", borderRadius: 2, flexShrink: 0 }}><CloseIcon /></IconButton>
+              </Box>
+            </DialogTitle>
+            <DialogContent sx={{ px: { xs: 2, sm: 3 }, py: "28px !important", "& .MuiOutlinedInput-root": { borderRadius: 2.5 }, "& .MuiFormHelperText-root": { mx: 0.5, mt: 1 } }}>
+              {error && <Alert severity="error" sx={{ mb: 2.5 }}>{error}</Alert>}
+              <Stack spacing={2.5}>
+                <Typography variant="overline" sx={{ color: "#64748b", fontWeight: 800, letterSpacing: 1.2 }}>Datos del grupo</Typography>
+                <TextField autoFocus fullWidth size="small" label="Nombre del grupo" name="nombre" value={formulario.nombre} onChange={cambiarValor} required disabled={cargando} />
+                <TextField fullWidth multiline minRows={3} size="small" label="Descripción" name="descripcion" value={formulario.descripcion} onChange={cambiarValor} disabled={cargando} />
+                <Divider />
+                <Box><Typography fontWeight={800}>Categorías de atención</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Una categoría puede ser atendida por varios grupos.</Typography></Box>
+                <TextField select fullWidth size="small" label="Selecciona categorías" value={formulario.system_ids} onChange={cambiarCategorias} disabled={cargando || categoriasDisponibles.length === 0} helperText={categoriasDisponibles.length ? "Selecciona una o varias categorías para este equipo." : "No hay categorías activas disponibles."} slotProps={{ select: { multiple: true, renderValue: (ids) => `${ids.length} categoría${ids.length === 1 ? "" : "s"} seleccionada${ids.length === 1 ? "" : "s"}`, MenuProps: { PaperProps: { sx: { maxHeight: "min(320px, 45dvh)", overflowY: "auto", overscrollBehavior: "contain", maxWidth: "calc(100vw - 32px)", borderRadius: 3, mt: 1, "& .MuiMenuItem-root": { whiteSpace: "normal", overflowWrap: "anywhere" } } }, marginThreshold: 16 } } }}>
+                  {categoriasDisponibles.map((categoria) => <MenuItem key={categoria.id} value={Number(categoria.id)}><Checkbox size="small" checked={formulario.system_ids.includes(Number(categoria.id))} />{categoria.nombre}{categoria.prefijo ? ` (${categoria.prefijo})` : ""}</MenuItem>)}
                 </TextField>
-              </Grid>
-            </Grid>
-
-            <Box
-              mt={3}
-              display="flex"
-              justifyContent={{ xs: "stretch", sm: "flex-start" }}
-            >
-              <Button
-                type="submit"
-                variant="contained"
-                disabled={cargando}
-                fullWidth
-                sx={{
-                  borderRadius: 2,
-                  textTransform: "none",
-                  fontWeight: 800,
-                  px: 3,
-                  py: 1,
-                  maxWidth: { xs: "100%", sm: 180 },
-                }}
-              >
-                {cargando ? "Creando..." : "Crear grupo"}
-              </Button>
-            </Box>
+                <Box sx={{ p: 2, borderRadius: 3, bgcolor: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>Categorías seleccionadas ({formulario.system_ids.length})</Typography>
+                  <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} sx={{ maxHeight: 160, overflowY: "auto" }}>
+                    {formulario.system_ids.map((id) => <Chip key={id} size="small" color="primary" variant="outlined" disabled={cargando} label={categoriasDisponibles.find((item) => Number(item.id) === Number(id))?.nombre || `Categoría #${id}`} onDelete={() => setFormulario((prev) => ({ ...prev, system_ids: prev.system_ids.filter((item) => item !== id) }))} sx={{ borderRadius: 2, bgcolor: "white", maxWidth: "100%" }} />)}
+                    {!formulario.system_ids.length && <Typography variant="body2" color="text.secondary">Selecciona al menos una categoría.</Typography>}
+                  </Stack>
+                </Box>
+              </Stack>
+            </DialogContent>
+            <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 2, gap: 1, bgcolor: "#f8fafc", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "flex-end", flexWrap: "wrap", "& .MuiButton-root": { minHeight: 44, px: 2.5, borderRadius: 2, textTransform: "none", fontWeight: 800 } }}>
+              <Button variant="outlined" color="inherit" disabled={cargando} onClick={() => setCrearAbierto(false)}>Cancelar</Button>
+              <Button type="submit" variant="contained" disabled={cargando} startIcon={cargando ? <CircularProgress size={16} color="inherit" /> : <AddIcon />} sx={{ boxShadow: "none" }}>{cargando ? "Creando..." : "Crear grupo"}</Button>
+            </DialogActions>
           </Box>
-        </Paper>
+        </Dialog>
       )}
 
-      {grupos.length === 0 ? (
-        <Paper
-          sx={{
-            p: 4,
-            borderRadius: 3,
-            border: "1px dashed #cbd5e1",
-            bgcolor: "#f8fafc",
-            textAlign: "center",
-          }}
-        >
-          <Typography fontWeight={900}>No hay grupos registrados.</Typography>
-
-          <Typography variant="body2" color="text.secondary" mt={0.5}>
-            Aún no existen grupos de soporte para esta empresa.
-          </Typography>
-        </Paper>
-      ) : (
         <Paper
           sx={{
             p: { xs: 1.5, sm: 2, md: 3 },
@@ -766,6 +686,7 @@ function GruposSoporte() {
               justifyContent="space-between"
               alignItems={{ xs: "stretch", md: "center" }}
               spacing={1.5}
+              sx={{ width: "100%", display: "flex", flexDirection: { xs: "column", md: "row" }, justifyContent: "space-between" }}
             >
               <Box>
                 <Typography
@@ -780,15 +701,9 @@ function GruposSoporte() {
                 </Typography>
               </Box>
 
-              <Chip
-                label={`${gruposFiltrados.length} grupo(s)`}
-                color="primary"
-                variant="outlined"
-                sx={{
-                  fontWeight: 800,
-                  alignSelf: { xs: "flex-start", md: "center" },
-                }}
-              />
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: { md: "auto !important" }, flexShrink: 0 }}>
+                {puedeGestionar && <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setError(""); setCrearAbierto(true); }} sx={{ borderRadius: 2.5, textTransform: "none", fontWeight: 700, whiteSpace: "nowrap", boxShadow: "none" }}>Nuevo grupo</Button>}
+              </Stack>
             </Stack>
 
             <TextField
@@ -812,16 +727,48 @@ function GruposSoporte() {
                 }}
               >
                 <Typography fontWeight={800}>
-                  No hay grupos que coincidan con la búsqueda.
+                  {grupos.length ? "No hay grupos que coincidan con la búsqueda." : "Aún no hay grupos de soporte."}
                 </Typography>
 
                 <Typography variant="body2" mt={0.5}>
-                  Limpia el buscador para ver todos los grupos.
+                  {grupos.length ? "Limpia el buscador para ver todos los grupos." : "Crea tu primer grupo para organizar las categorías y los miembros de tu equipo."}
                 </Typography>
               </Box>
             ) : (
               <>
-                <Grid container spacing={{ xs: 2, md: 3 }} alignItems="stretch">
+                <TableContainer sx={{ display: { xs: "none", md: "block" }, border: "1px solid", borderColor: "divider", borderRadius: 3 }}>
+                  <Table sx={{ minWidth: 760 }}>
+                    <TableHead sx={{ bgcolor: "#f8fafc", "& .MuiTableCell-root": { fontWeight: 800, color: "#475569" } }}>
+                      <TableRow><TableCell>Grupo de soporte</TableCell><TableCell>Categorías</TableCell><TableCell align="center">Miembros</TableCell><TableCell align="right">Acciones</TableCell></TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {gruposPaginados.map((grupo) => <TableRow key={grupo.id} hover sx={{ "&:last-child td": { borderBottom: 0 } }}>
+                        <TableCell sx={{ maxWidth: 300, overflowWrap: "anywhere" }}>
+                          <Typography fontWeight={800}>{grupo.nombre}</Typography>
+                          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{grupo.descripcion || "Sin descripción"}</Typography>
+                        </TableCell>
+                        <TableCell sx={{ maxWidth: 360 }}>
+                          <Stack direction="row" useFlexGap flexWrap="wrap" gap={0.75}>
+                            {(grupo.systems || []).slice(0, 3).map((categoria) => <Chip key={categoria.id} label={categoria.nombre} size="small" variant="outlined" sx={{ borderRadius: 1.5, maxWidth: "100%" }} />)}
+                            {grupo.systems?.length > 3 && <Chip size="small" color="primary" label={`+${grupo.systems.length - 3} más`} onClick={() => { setCategoriasGrupoId(grupo.id); setBusquedaCategoria(""); }} aria-label={`Ver todas las categorías de ${grupo.nombre}`} />}
+                            {!grupo.systems?.length && <Typography variant="body2" color="text.secondary">Sin categorías</Typography>}
+                          </Stack>
+                        </TableCell>
+                        <TableCell align="center"><Chip size="small" label={grupo.agents?.length || 0} sx={{ bgcolor: "#eff6ff", color: "#1d4ed8", fontWeight: 800 }} /></TableCell>
+                        <TableCell align="right">
+                          <Stack direction="row" spacing={0.75} justifyContent="flex-end">
+                            <Tooltip title="Ver miembros"><IconButton aria-label={`Ver miembros de ${grupo.nombre}`} onClick={() => setMiembrosDialog({ id: grupo.id, gestionar: false })} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2 }}><VisibilityOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+                            {puedeGestionar && <>
+                              <Tooltip title="Administrar miembros"><IconButton aria-label={`Administrar miembros de ${grupo.nombre}`} color="primary" onClick={() => { setError(""); setMiembrosDialog({ id: grupo.id, gestionar: true }); }} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2 }}><GroupAddOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+                              <Tooltip title="Editar grupo"><IconButton aria-label={`Editar ${grupo.nombre}`} color="primary" onClick={() => abrirEditarGrupo(grupo)} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2 }}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+                            </>}
+                          </Stack>
+                        </TableCell>
+                      </TableRow>)}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+                <Grid container spacing={{ xs: 2, md: 3 }} alignItems="stretch" sx={{ display: { xs: "flex", md: "none" } }}>
                   {gruposPaginados.map((grupo) => (
                     <Grid size={{ xs: 12, lg: 6 }} key={grupo.id}>
                       <Paper
@@ -831,6 +778,7 @@ function GruposSoporte() {
                           borderRadius: 3,
                           boxShadow: "none",
                           border: "1px solid #e5e7eb",
+                          borderTop: "4px solid #2563eb",
                           display: "flex",
                           flexDirection: "column",
                           gap: 2,
@@ -970,7 +918,7 @@ function GruposSoporte() {
                                 rowGap: 1,
                               }}
                             >
-                              {grupo.systems.map((categoria) => (
+                              {grupo.systems.slice(0, 3).map((categoria) => (
                                 <Chip
                                   key={categoria.id}
                                   label={
@@ -984,6 +932,7 @@ function GruposSoporte() {
                                   }}
                                 />
                               ))}
+                              {grupo.systems.length > 3 && <Chip size="small" color="primary" label={`+${grupo.systems.length - 3} más`} onClick={() => { setCategoriasGrupoId(grupo.id); setBusquedaCategoria(""); }} aria-label={`Ver todas las categorías de ${grupo.nombre}`} />}
                             </Stack>
                           ) : (
                             <Box
@@ -1197,7 +1146,7 @@ function GruposSoporte() {
                                 color="text.secondary"
                               >
                                 Este grupo no tiene miembros asignados.
-                              </Typography>s
+                              </Typography>
                             </Box>
                           )}
                         </Box>
@@ -1220,24 +1169,58 @@ function GruposSoporte() {
             )}
           </Stack>
         </Paper>
-      )}
+
+
+      <Dialog open={categoriasGrupoId !== null} onClose={() => setCategoriasGrupoId(null)} fullWidth maxWidth="sm" aria-labelledby="categorias-grupo-titulo" slotProps={{ paper: { sx: { borderRadius: 4 } } }}>
+        <DialogTitle id="categorias-grupo-titulo">Categorías del grupo<Typography variant="body2" color="text.secondary">{grupoCategorias?.nombre} ? {grupoCategorias?.systems?.length || 0} categorías</Typography></DialogTitle>
+        <DialogContent dividers>
+          <TextField fullWidth size="small" label="Buscar categoría" value={busquedaCategoria} onChange={(event) => setBusquedaCategoria(event.target.value)} sx={{ mb: 2 }} />
+          <Stack spacing={1}>
+            {(grupoCategorias?.systems || []).filter((categoria) => normalizarTexto(`${categoria.nombre} ${categoria.prefijo || ""}`).includes(normalizarTexto(busquedaCategoria))).map((categoria) => <Box key={categoria.id} sx={{ p: 1.5, border: "1px solid", borderColor: "divider", borderRadius: 2 }}><Typography fontWeight={700}>{categoria.nombre}</Typography>{categoria.prefijo && <Typography variant="caption" color="text.secondary">{categoria.prefijo}</Typography>}</Box>)}
+            {!(grupoCategorias?.systems || []).some((categoria) => normalizarTexto(`${categoria.nombre} ${categoria.prefijo || ""}`).includes(normalizarTexto(busquedaCategoria))) && <Typography color="text.secondary">No hay categorías que coincidan.</Typography>}
+          </Stack>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setCategoriasGrupoId(null)}>Cerrar</Button></DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(miembrosDialog)} onClose={() => setMiembrosDialog(null)} fullWidth maxWidth="sm" aria-labelledby="miembros-titulo" slotProps={{ paper: { sx: { borderRadius: 4 } } }}>
+        <DialogTitle id="miembros-titulo">{miembrosDialog?.gestionar ? "Administrar miembros" : "Miembros del grupo"}<Typography variant="body2" color="text.secondary">{grupoMiembros?.nombre}</Typography></DialogTitle>
+        <DialogContent dividers>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          {ok && <Alert severity="success" sx={{ mb: 2 }}>{ok}</Alert>}
+          {miembrosDialog?.gestionar && puedeGestionar && grupoMiembros && <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mb: 3 }}>
+            <TextField select fullWidth size="small" label="Selecciona un miembro" value={agenteSeleccionado[grupoMiembros.id] || ""} onChange={(event) => cambiarAgenteGrupo(grupoMiembros.id, event.target.value)}>
+              <MenuItem value="">Selecciona un miembro</MenuItem>
+              {miembros.filter((miembro) => !(grupoMiembros.agents || []).some((agente) => Number(agente.id) === Number(miembro.id))).map((miembro) => <MenuItem key={miembro.id} value={miembro.id}>{nombreAgente(miembro)}</MenuItem>)}
+            </TextField>
+            <Button variant="contained" onClick={() => agregarAgente(grupoMiembros.id)} disabled={!agenteSeleccionado[grupoMiembros.id]} sx={{ borderRadius: 2, px: 3 }}>Agregar</Button>
+          </Stack>}
+          <Stack spacing={1}>
+            {(grupoMiembros?.agents || []).map((agente) => <Stack key={agente.id} direction="row" spacing={1.5} alignItems="center" sx={{ p: 1.5, border: "1px solid", borderColor: "divider", borderRadius: 2.5 }}>
+              <Box sx={{ width: 38, height: 38, flexShrink: 0, borderRadius: "50%", bgcolor: "#eff6ff", color: "#1d4ed8", display: "grid", placeItems: "center", fontWeight: 800 }}>{inicialAgente(agente)}</Box>
+              <Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={700}>{nombreAgente(agente)}</Typography><Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{agente.email}</Typography></Box>
+              {miembrosDialog?.gestionar && puedeGestionar && <Tooltip title="Quitar miembro"><IconButton aria-label={`Quitar a ${nombreAgente(agente)}`} color="error" onClick={() => quitarAgente(grupoMiembros.id, agente.id)}><DeleteIcon fontSize="small" /></IconButton></Tooltip>}
+            </Stack>)}
+            {!grupoMiembros?.agents?.length && <Typography color="text.secondary" sx={{ py: 3, textAlign: "center" }}>Este grupo todavía no tiene miembros.</Typography>}
+          </Stack>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setMiembrosDialog(null)}>Cerrar</Button></DialogActions>
+      </Dialog>
 
       <Dialog
         open={modalEditarAbierto}
         onClose={cerrarEditarGrupo}
         fullWidth
         maxWidth="sm"
-        PaperProps={{
-          sx: {
-            borderRadius: 3,
-          },
-        }}
+        aria-labelledby="editar-grupo-titulo"
+        slotProps={{ paper: { sx: { borderRadius: 4, overflow: "hidden", boxShadow: "0 24px 80px rgba(15,23,42,.2)", m: { xs: 1.5, sm: 4 }, width: { xs: "calc(100% - 24px)", sm: "100%" } } } }}
       >
-        <Box component="form" onSubmit={guardarEdicionGrupo}>
+        <Box component="form" onSubmit={guardarEdicionGrupo} sx={{ display: "flex", flexDirection: "column", maxHeight: "inherit", minHeight: 0 }}>
           <DialogTitle
             sx={{
               px: { xs: 2, sm: 3 },
-              py: 2,
+              py: 3,
+              bgcolor: "#f8fafc",
               borderBottom: "1px solid #e5e7eb",
             }}
           >
@@ -1247,8 +1230,11 @@ function GruposSoporte() {
               alignItems="center"
               spacing={2}
             >
-              <Box>
+              <Box sx={{ display: "flex", gap: 1.5, alignItems: "flex-start" }}>
+                <Box sx={{ width: 44, height: 44, borderRadius: 3, bgcolor: "#e8f0ff", color: "#2563eb", display: { xs: "none", sm: "grid" }, placeItems: "center", flexShrink: 0 }}><EditOutlinedIcon /></Box>
+                <Box>
                 <Typography
+                  id="editar-grupo-titulo"
                   component="div"
                   sx={{
                     color: "#0f172a",
@@ -1267,12 +1253,15 @@ function GruposSoporte() {
                   Modifica el nombre, descripción o categorías asignadas al
                   grupo.
                 </Typography>
+                </Box>
               </Box>
 
               <IconButton
                 onClick={cerrarEditarGrupo}
                 disabled={guardandoEdicion}
                 size="small"
+                aria-label="Cerrar edición de grupo"
+                sx={{ bgcolor: "white", border: "1px solid #e2e8f0", borderRadius: 2, flexShrink: 0 }}
               >
                 <CloseIcon />
               </IconButton>
@@ -1282,7 +1271,9 @@ function GruposSoporte() {
           <DialogContent
             sx={{
               px: { xs: 2, sm: 3 },
-              py: "24px !important",
+              py: "28px !important",
+              "& .MuiOutlinedInput-root": { borderRadius: 2.5, bgcolor: "#fff" },
+              "& .MuiFormHelperText-root": { mx: 0.5, mt: 1 },
             }}
           >
             {errorEdicion && (
@@ -1291,11 +1282,13 @@ function GruposSoporte() {
               </Alert>
             )}
 
-            <Stack spacing={2}>
+            <Stack spacing={2.5}>
+              <Typography variant="overline" sx={{ color: "#64748b", fontWeight: 800, letterSpacing: 1.2 }}>Datos del grupo</Typography>
               <TextField
                 fullWidth
                 required
                 size="small"
+                autoFocus
                 label="Nombre del grupo"
                 name="nombre"
                 value={formularioEdicion.nombre}
@@ -1315,6 +1308,11 @@ function GruposSoporte() {
                 disabled={guardandoEdicion}
               />
 
+              <Divider sx={{ my: 0.5 }} />
+              <Box>
+                <Typography fontWeight={800}>Categorías de atención</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Elige las categorías que atenderá este equipo.</Typography>
+              </Box>
               <TextField
                 select
                 fullWidth
@@ -1325,25 +1323,39 @@ function GruposSoporte() {
                     ? formularioEdicion.system_ids
                     : []
                 }
-                onChange={() => {}}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  const ids = (Array.isArray(value) ? value : String(value).split(",")).map(Number).filter((id) => Number.isInteger(id) && id > 0);
+                  setFormularioEdicion((prev) => ({ ...prev, system_ids: ids }));
+                  setErrorEdicion("");
+                }}
                 disabled={
                   guardandoEdicion || categoriasParaEdicion.length === 0
                 }
-                SelectProps={{
+                slotProps={{ select: {
                   multiple: true,
-                  renderValue: (seleccionadas) => {
-                    const ids = (
-                      Array.isArray(seleccionadas)
-                        ? seleccionadas
-                        : [seleccionadas]
-                    ).map((id) => Number(id));
-
-                    return categoriasParaEdicion
-                      .filter((categoria) => ids.includes(Number(categoria.id)))
-                      .map((categoria) => categoria.nombre)
-                      .join(", ");
+                  renderValue: (seleccionadas) => `${seleccionadas.length} categoría${seleccionadas.length === 1 ? "" : "s"} seleccionada${seleccionadas.length === 1 ? "" : "s"}`,
+                  MenuProps: {
+                    marginThreshold: 16,
+                    slotProps: {
+                      paper: {
+                        sx: {
+                          maxHeight: "min(320px, 45dvh)",
+                          overflowY: "auto",
+                          overflowX: "hidden",
+                          overscrollBehavior: "contain",
+                          maxWidth: "calc(100vw - 32px)",
+                          borderRadius: 3,
+                          mt: 1,
+                          "& .MuiMenuItem-root": {
+                            whiteSpace: "normal",
+                            overflowWrap: "anywhere",
+                          },
+                        },
+                      },
+                    },
                   },
-                }}
+                } }}
                 helperText="Puedes conservar, agregar o quitar categorías asignadas a este grupo."
               >
                 {categoriasParaEdicion.map((categoria) => {
@@ -1356,10 +1368,6 @@ function GruposSoporte() {
                     <MenuItem
                       key={categoria.id}
                       value={categoriaId}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        alternarCategoriaEdicion(categoriaId);
-                      }}
                     >
                       <Checkbox
                         size="small"
@@ -1375,6 +1383,13 @@ function GruposSoporte() {
                   );
                 })}
               </TextField>
+              <Box sx={{ p: 2, borderRadius: 3, bgcolor: "#f8fafc", border: "1px solid #e2e8f0" }}>
+                <Typography variant="subtitle2" sx={{ mb: 1 }}>Categorías seleccionadas ({formularioEdicion.system_ids.length})</Typography>
+                <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} sx={{ maxHeight: 180, overflowY: "auto", pr: 0.5 }}>
+                  {formularioEdicion.system_ids.map((id) => <Chip sx={{ borderRadius: 2, bgcolor: "white", maxWidth: "100%", fontWeight: 600 }} key={id} color="primary" variant="outlined" disabled={guardandoEdicion} label={categoriasParaEdicion.find((item) => Number(item.id) === Number(id))?.nombre || `Categoría #${id}`} onDelete={() => alternarCategoriaEdicion(id)} />)}
+                  {!formularioEdicion.system_ids.length && <Typography variant="body2" color="text.secondary">Selecciona al menos una categoría.</Typography>}
+                </Stack>
+              </Box>
             </Stack>
           </DialogContent>
 
@@ -1385,10 +1400,16 @@ function GruposSoporte() {
               px: { xs: 2, sm: 3 },
               py: 2,
               gap: 1,
+              bgcolor: "#f8fafc",
+              display: "flex",
+              justifyContent: "flex-end",
+              flexWrap: "wrap",
+              "& .MuiButton-root": { minHeight: 44, px: 2.5 },
             }}
           >
             <Button
               type="button"
+              variant="outlined"
               color="inherit"
               onClick={cerrarEditarGrupo}
               disabled={guardandoEdicion}
@@ -1405,6 +1426,7 @@ function GruposSoporte() {
               type="submit"
               variant="contained"
               disabled={guardandoEdicion}
+              startIcon={guardandoEdicion ? <CircularProgress size={16} color="inherit" /> : <EditOutlinedIcon fontSize="small" />}
               sx={{
                 minWidth: 150,
                 borderRadius: 2,

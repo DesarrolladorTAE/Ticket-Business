@@ -328,11 +328,13 @@ function AppRouter() {
           }
         />
 
-        {/* SISTEMAS - SOLO ADMINISTRADOR */}
+        {/* SISTEMAS - ADMINISTRADOR Y SUPERVISOR */}
         <Route
           path="/sistemas"
           element={
-            <RutaPorRol roles={["Administrador", "admin"]}>
+            <RutaPorRol
+              roles={["Administrador", "admin", "Supervisor", "supervisor"]}
+            >
               <Sistemas />
             </RutaPorRol>
           }

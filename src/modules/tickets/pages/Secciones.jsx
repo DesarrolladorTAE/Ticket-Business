@@ -7,6 +7,10 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogTitle,
+  DialogActions,
+  DialogContent,
   Divider,
   Grid,
   IconButton,
@@ -25,6 +29,8 @@ import {
   Typography,
 } from "@mui/material";
 
+import CloseIcon from "@mui/icons-material/Close";
+import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 
@@ -43,6 +49,9 @@ const bodyCell = {
 };
 
 function Secciones() {
+  const [modalAbierto, setModalAbierto] = useState(false);
+  const [busqueda, setBusqueda] = useState("");
+  const [categoriaFiltro, setCategoriaFiltro] = useState("");
   const [sistemas, setSistemas] = useState([]);
   const [secciones, setSecciones] = useState([]);
 
@@ -105,12 +114,17 @@ function Secciones() {
     }
   };
 
+  const seccionesFiltradas = secciones.filter((item) => {
+    const categoria = sistemas.find((sistema) => String(sistema.id) === String(item.system_id));
+    return (!categoriaFiltro || String(item.system_id) === categoriaFiltro) &&
+      `${item.nombre} ${categoria?.nombre || ""}`.toLocaleLowerCase("es").includes(busqueda.trim().toLocaleLowerCase("es"));
+  });
   const seccionesPaginadas = useMemo(() => {
     const start = page * rowsPerPage;
     const end = start + rowsPerPage;
 
-    return secciones.slice(start, end);
-  }, [secciones, page, rowsPerPage]);
+    return seccionesFiltradas.slice(start, end);
+  }, [seccionesFiltradas, page, rowsPerPage]);
 
   const cambiarValor = (e) => {
     setFormulario((prev) => ({
@@ -158,7 +172,10 @@ function Secciones() {
         setOk("Sección creada correctamente.");
       }
 
-      limpiarFormulario();
+      setModalAbierto(false);
+      setFormulario({ nombre: "", system_id: "" });
+      setModoEdicion(false);
+      setSeccionEditandoId(null);
       obtenerDatos();
     } catch (err) {
       console.error("ERROR GUARDAR SECCIÓN:", err.response?.data || err);
@@ -188,10 +205,7 @@ function Secciones() {
       system_id: seccion.system_id || "",
     });
 
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
+    setModalAbierto(true);
   };
 
   const eliminarSeccion = async (id) => {
@@ -324,7 +338,7 @@ function Secciones() {
   const PaginacionSecciones = () => (
     <TablePagination
       component="div"
-      count={secciones.length}
+      count={seccionesFiltradas.length}
       page={page}
       rowsPerPage={rowsPerPage}
       onPageChange={handleChangePage}
@@ -355,6 +369,7 @@ function Secciones() {
   return (
     <Box>
       <Box
+        sx={{ pb: 1 }}
         mb={3}
         display="flex"
         flexDirection={{ xs: "column", sm: "row" }}
@@ -372,7 +387,7 @@ function Secciones() {
           </Typography>
 
           <Typography variant="body2" color="text.secondary">
-            Administra las secciones disponibles para cada categoría.
+            Organiza la clasificación de tus tickets: crea secciones, vincúlalas a una categoría y actualízalas desde un solo lugar.
           </Typography>
         </Box>
 
@@ -387,125 +402,39 @@ function Secciones() {
         />
       </Box>
 
-      <Paper
-        sx={{
-          p: { xs: 1.5, sm: 2, md: 3 },
-          borderRadius: 3,
-          boxShadow: 1,
-          border: "1px solid #e5e7eb",
-          mb: 4,
-        }}
-      >
-        <Box mb={2}>
-          <Typography fontWeight={900} sx={{ fontSize: { xs: 18, md: 20 } }}>
-            {modoEdicion ? "Editar sección" : "Crear sección"}
-          </Typography>
 
-          <Typography variant="body2" color="text.secondary">
-            {modoEdicion
-              ? "Modifica la categoría o nombre de la sección seleccionada."
-              : "Agrega una nueva sección para clasificar los tickets de una categoría."}
-          </Typography>
-        </Box>
-
-        {error && (
-          <Alert severity="error" sx={{ mb: 3 }}>
-            {error}
-          </Alert>
-        )}
-
-        {ok && (
-          <Alert severity="success" sx={{ mb: 3 }}>
-            {ok}
-          </Alert>
-        )}
-
-        <Box component="form" onSubmit={guardarSeccion}>
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12, md: 5 }}>
-              <TextField
-                select
-                fullWidth
-                label="Categoría"
-                name="system_id"
-                value={formulario.system_id}
-                onChange={cambiarValor}
-                required
-                disabled={cargando}
-                size="small"
-              >
-                {sistemas.map((sistema) => (
-                  <MenuItem key={sistema.id} value={sistema.id}>
-                    {sistema.nombre}
-                  </MenuItem>
-                ))}
+      {!modalAbierto && error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {ok && <Alert severity="success" sx={{ mb: 2 }}>{ok}</Alert>}
+      <Dialog open={modalAbierto} onClose={() => { if (!cargando) { setModalAbierto(false); limpiarFormulario(); } }} fullWidth maxWidth="sm" aria-labelledby="seccion-modal-titulo" slotProps={{ paper: { sx: { borderRadius: 4, overflow: "hidden", boxShadow: "0 24px 80px rgba(15,23,42,.2)", m: { xs: 1.5, sm: 4 }, width: { xs: "calc(100% - 24px)", sm: "100%" } } } }}>
+        <Box component="form" onSubmit={guardarSeccion} sx={{ display: "flex", flexDirection: "column", maxHeight: "inherit", minHeight: 0 }}>
+          <DialogTitle sx={{ px: { xs: 2, sm: 3 }, py: 3, bgcolor: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
+            <Box sx={{ display: "flex", gap: 2, justifyContent: "space-between", alignItems: "flex-start" }}>
+              <Box sx={{ display: "flex", gap: 1.5, alignItems: "flex-start" }}>
+                <Box sx={{ width: 44, height: 44, flexShrink: 0, borderRadius: 3, bgcolor: "#e8f0ff", color: "#2563eb", display: { xs: "none", sm: "grid" }, placeItems: "center" }}>{modoEdicion ? <EditIcon /> : <AddIcon />}</Box>
+                <Box>
+                  <Typography component="div" id="seccion-modal-titulo" sx={{ fontSize: 20, fontWeight: 900, color: "#0f172a" }}>{modoEdicion ? "Editar sección" : "Nueva sección"}</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{modoEdicion ? "Actualiza el nombre y la categoría de esta sección." : "Agrega una sección para organizar los tickets de una categoría."}</Typography>
+                </Box>
+              </Box>
+              <IconButton aria-label="Cerrar formulario de sección" disabled={cargando} onClick={() => { setModalAbierto(false); limpiarFormulario(); }} size="small" sx={{ bgcolor: "white", border: "1px solid #e2e8f0", borderRadius: 2, flexShrink: 0 }}><CloseIcon /></IconButton>
+            </Box>
+          </DialogTitle>
+          <DialogContent sx={{ px: { xs: 2, sm: 3 }, py: "28px !important", "& .MuiOutlinedInput-root": { borderRadius: 2.5 }, "& .MuiFormHelperText-root": { mx: 0.5, mt: 1 } }}>
+            {error && <Alert severity="error" sx={{ mb: 2.5 }}>{error}</Alert>}
+            <Stack spacing={2.5}>
+              <Typography variant="overline" sx={{ color: "#64748b", fontWeight: 800, letterSpacing: 1.2 }}>Datos de la sección</Typography>
+              <TextField select fullWidth size="small" label="Categoría" name="system_id" value={formulario.system_id} onChange={cambiarValor} required disabled={cargando} helperText="Selecciona la categoría a la que pertenecerá esta sección.">
+                {sistemas.map((sistema) => <MenuItem key={sistema.id} value={sistema.id}>{sistema.nombre}</MenuItem>)}
               </TextField>
-            </Grid>
-
-            <Grid size={{ xs: 12, md: 7 }}>
-              <TextField
-                fullWidth
-                label="Nombre de la sección"
-                name="nombre"
-                value={formulario.nombre}
-                onChange={cambiarValor}
-                required
-                disabled={cargando}
-                size="small"
-              />
-            </Grid>
-          </Grid>
-
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={1}
-            mt={3}
-            justifyContent="flex-end"
-            alignItems={{ xs: "stretch", sm: "center" }}
-          >
-            {modoEdicion && (
-              <Button
-                type="button"
-                variant="outlined"
-                onClick={limpiarFormulario}
-                disabled={cargando}
-                fullWidth
-                sx={{
-                  borderRadius: 2,
-                  textTransform: "none",
-                  fontWeight: 800,
-                  px: 3,
-                  maxWidth: { xs: "100%", sm: 180 },
-                }}
-              >
-                Cancelar edición
-              </Button>
-            )}
-
-            <Button
-              type="submit"
-              variant="contained"
-              disabled={cargando}
-              fullWidth
-              sx={{
-                borderRadius: 2,
-                textTransform: "none",
-                fontWeight: 800,
-                px: 3,
-                maxWidth: { xs: "100%", sm: 190 },
-              }}
-            >
-              {cargando
-                ? modoEdicion
-                  ? "Guardando..."
-                  : "Creando..."
-                : modoEdicion
-                  ? "Guardar cambios"
-                  : "Crear sección"}
-            </Button>
-          </Stack>
+              <TextField autoFocus fullWidth size="small" label="Nombre de la sección" name="nombre" value={formulario.nombre} onChange={cambiarValor} required disabled={cargando} placeholder="Ej. Accesos y usuarios" helperText="Usa un nombre claro para identificar el tipo de solicitud." />
+            </Stack>
+          </DialogContent>
+          <DialogActions sx={{ px: { xs: 2, sm: 3 }, py: 2, gap: 1, borderTop: "1px solid #e2e8f0", bgcolor: "#f8fafc", display: "flex", justifyContent: "flex-end", flexWrap: "wrap", "& .MuiButton-root": { minHeight: 44, px: 2.5, borderRadius: 2, textTransform: "none", fontWeight: 800 } }}>
+            <Button type="button" variant="outlined" color="inherit" disabled={cargando} onClick={() => { setModalAbierto(false); limpiarFormulario(); }}>Cancelar</Button>
+            <Button type="submit" variant="contained" disabled={cargando} startIcon={cargando ? <CircularProgress size={16} color="inherit" /> : modoEdicion ? <EditIcon fontSize="small" /> : <AddIcon />} sx={{ boxShadow: "none" }}>{cargando ? "Guardando..." : modoEdicion ? "Guardar cambios" : "Crear sección"}</Button>
+          </DialogActions>
         </Box>
-      </Paper>
+      </Dialog>
 
       <Paper
         sx={{
@@ -515,17 +444,19 @@ function Secciones() {
           border: "1px solid #e5e7eb",
         }}
       >
-        <Box mb={2}>
-          <Typography fontWeight={900} sx={{ fontSize: { xs: 18, md: 20 } }}>
-            Secciones registradas
-          </Typography>
+        <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ xs: "stretch", sm: "center" }} spacing={2} sx={{ mb: 3, width: "100%", display: "flex", flexDirection: { xs: "column", sm: "row" }, justifyContent: "space-between" }}>
+          <Box><Typography fontWeight={800} sx={{ fontSize: 20 }}>Secciones registradas</Typography><Typography variant="body2" color="text.secondary">Consulta y organiza las secciones de tus categorías.</Typography></Box>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => { limpiarFormulario(); setModalAbierto(true); }} sx={{ ml: { sm: "auto !important" }, flexShrink: 0, borderRadius: 2.5, textTransform: "none", fontWeight: 700, whiteSpace: "nowrap", boxShadow: "none" }}>Nueva sección</Button>
+        </Stack>
 
-          <Typography variant="body2" color="text.secondary">
-            Listado de secciones disponibles por categoría.
-          </Typography>
-        </Box>
-
-        {secciones.length === 0 ? (
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 3 }}>
+          <TextField fullWidth size="small" label="Buscar sección o categoría" value={busqueda} onChange={(event) => { setBusqueda(event.target.value); setPage(0); }} />
+          <TextField select fullWidth size="small" label="Categoría" value={categoriaFiltro} onChange={(event) => { setCategoriaFiltro(event.target.value); setPage(0); }}>
+            <MenuItem value="">Todas las categorías</MenuItem>
+            {sistemas.map((item) => <MenuItem key={item.id} value={String(item.id)}>{item.nombre}</MenuItem>)}
+          </TextField>
+        </Stack>
+        {seccionesFiltradas.length === 0 ? (
           <Box
             sx={{
               py: 5,
@@ -537,7 +468,7 @@ function Secciones() {
             }}
           >
             <Typography fontWeight={800}>
-              No hay secciones registradas.
+              No hay secciones para mostrar.
             </Typography>
 
             <Typography variant="body2" mt={0.5}>
@@ -546,33 +477,7 @@ function Secciones() {
           </Box>
         ) : (
           <>
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              justifyContent="space-between"
-              alignItems={{ xs: "stretch", sm: "center" }}
-              spacing={1}
-              sx={{ mb: 2 }}
-            >
-              <Box>
-                <Typography fontWeight={900} color="#0f172a">
-                  Lista de secciones
-                </Typography>
-
-                <Typography variant="body2" color="text.secondary">
-                  Mostrando {secciones.length} resultado(s).
-                </Typography>
-              </Box>
-
-              <Chip
-                label={`${secciones.length} sección(es)`}
-                color="primary"
-                variant="outlined"
-                sx={{
-                  fontWeight: 800,
-                  alignSelf: { xs: "flex-start", sm: "center" },
-                }}
-              />
-            </Stack>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Mostrando {seccionesFiltradas.length} resultado(s).</Typography>
 
             {/* Escritorio */}
             <Paper
@@ -714,14 +619,14 @@ function Secciones() {
                     <Divider />
 
                     <Grid container spacing={1.2}>
-                      <Grid item xs={12}>
+                      <Grid size={{ xs: 12 }}>
                         <InfoItem
                           label="Categoría"
                           value={obtenerNombreSistema(seccion.system_id)}
                         />
                       </Grid>
 
-                      <Grid item xs={12}>
+                      <Grid size={{ xs: 12 }}>
                         <Typography
                           variant="caption"
                           color="text.secondary"
