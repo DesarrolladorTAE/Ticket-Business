@@ -106,6 +106,9 @@ function GruposSoporte() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [warning, setWarning] = useState("");
+  const [eliminandoId, setEliminandoId] = useState(null);
+  const [grupoEliminar, setGrupoEliminar] = useState(null);
+  const [errorEliminar, setErrorEliminar] = useState("");
 
   /*
    * En la edición se muestran todas las categorías activas
@@ -489,6 +492,25 @@ function GruposSoporte() {
     }
   };
 
+  const eliminarGrupo = async (grupo) => {
+    if (!puedeGestionar || eliminandoId !== null) return;
+
+    setEliminandoId(grupo.id);
+    setError("");
+    setOk("");
+    try {
+      setErrorEliminar("");
+      await axiosCliente.delete(`/support-groups/${grupo.id}`);
+      setGrupos((actuales) => actuales.filter((item) => item.id !== grupo.id));
+      setGrupoEliminar(null);
+      setOk("Grupo eliminado correctamente.");
+    } catch (error) {
+      setErrorEliminar(error.response?.data?.message || "No se pudo eliminar el grupo.");
+    } finally {
+      setEliminandoId(null);
+    }
+  };
+
   const nombreAgente = (agente) =>
     `${agente.name || ""} ${agente.apellido_paterno || ""} ${
       agente.apellido_materno || ""
@@ -761,6 +783,7 @@ function GruposSoporte() {
                             {puedeGestionar && <>
                               <Tooltip title="Administrar miembros"><IconButton aria-label={`Administrar miembros de ${grupo.nombre}`} color="primary" onClick={() => { setError(""); setMiembrosDialog({ id: grupo.id, gestionar: true }); }} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2 }}><GroupAddOutlinedIcon fontSize="small" /></IconButton></Tooltip>
                               <Tooltip title="Editar grupo"><IconButton aria-label={`Editar ${grupo.nombre}`} color="primary" onClick={() => abrirEditarGrupo(grupo)} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2 }}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+                              <Tooltip title="Eliminar grupo"><span><IconButton aria-label={`Eliminar ${grupo.nombre}`} color="error" disabled={eliminandoId !== null} onClick={() => { setErrorEliminar(""); setGrupoEliminar(grupo); }} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2 }}><DeleteIcon fontSize="small" /></IconButton></span></Tooltip>
                             </>}
                           </Stack>
                         </TableCell>
@@ -812,6 +835,11 @@ function GruposSoporte() {
                                   {grupo.nombre}
                                 </Typography>
 
+                                {puedeGestionar && (
+                                  <Tooltip title="Eliminar grupo" arrow>
+                                    <span><IconButton size="small" color="error" aria-label={`Eliminar ${grupo.nombre}`} disabled={eliminandoId !== null} onClick={() => { setErrorEliminar(""); setGrupoEliminar(grupo); }}><DeleteIcon fontSize="small" /></IconButton></span>
+                                  </Tooltip>
+                                )}
                                 {puedeGestionar && (
                                   <Tooltip title="Editar grupo" arrow>
                                     <IconButton
@@ -1181,6 +1209,31 @@ function GruposSoporte() {
           </Stack>
         </DialogContent>
         <DialogActions><Button onClick={() => setCategoriasGrupoId(null)}>Cerrar</Button></DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(grupoEliminar)}
+        onClose={() => { if (eliminandoId === null) setGrupoEliminar(null); }}
+        fullWidth maxWidth="xs"
+        aria-labelledby="eliminar-grupo-titulo"
+        aria-describedby="eliminar-grupo-descripcion"
+        slotProps={{ paper: { sx: { borderRadius: 4, overflow: "hidden", border: "1px solid #fee2e2", boxShadow: "0 28px 90px rgba(15,23,42,.24)", m: 2 } }, backdrop: { sx: { backdropFilter: "blur(5px)", bgcolor: "rgba(15,23,42,.45)" } } }}
+      >
+        <Box sx={{ height: 5, background: "linear-gradient(90deg, #fca5a5, #dc2626)" }} />
+        <Box sx={{ pt: 3.5, display: "flex", justifyContent: "center" }}>
+          <Box sx={{ width: 72, height: 72, display: "grid", placeItems: "center", borderRadius: "50%", bgcolor: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca", boxShadow: "0 0 0 8px #fff7f7" }}><DeleteIcon sx={{ fontSize: 34 }} /></Box>
+        </Box>
+        <DialogTitle id="eliminar-grupo-titulo" sx={{ textAlign: "center", pt: 3, pb: 1, fontWeight: 900, fontSize: 24, color: "#0f172a" }}>¿Estás seguro?</DialogTitle>
+        <DialogContent sx={{ px: 3, textAlign: "center" }}>
+          <Typography id="eliminar-grupo-descripcion" color="text.secondary" sx={{ lineHeight: 1.7 }}>Vas a eliminar el grupo de soporte:</Typography>
+          <Typography sx={{ mt: 1.5, p: 1.5, borderRadius: 2.5, bgcolor: "#f8fafc", border: "1px solid #e2e8f0", fontWeight: 800, overflowWrap: "anywhere" }}>{grupoEliminar?.nombre}</Typography>
+          <Typography variant="body2" sx={{ mt: 2, color: "#b91c1c" }}>Esta acción no se puede deshacer.</Typography>
+          {errorEliminar && <Alert severity="error" sx={{ mt: 2, textAlign: "left" }}>{errorEliminar}</Alert>}
+        </DialogContent>
+        <DialogActions sx={{ p: 3, pt: 1, gap: 1, "& .MuiButton-root": { flex: 1, m: 0, minHeight: 46, borderRadius: 2.5, textTransform: "none", fontWeight: 800 } }}>
+          <Button autoFocus variant="outlined" color="inherit" disabled={eliminandoId !== null} onClick={() => setGrupoEliminar(null)} sx={{ borderColor: "#e2e8f0" }}>Cancelar</Button>
+          <Button variant="contained" color="error" disabled={eliminandoId !== null} onClick={() => grupoEliminar && eliminarGrupo(grupoEliminar)} startIcon={eliminandoId !== null ? <CircularProgress size={17} color="inherit" /> : <DeleteIcon />} sx={{ bgcolor: "#dc2626", boxShadow: "0 6px 16px rgba(220,38,38,.2)", "&:hover": { bgcolor: "#b91c1c" } }}>{eliminandoId !== null ? "Eliminando…" : "Sí, eliminar"}</Button>
+        </DialogActions>
       </Dialog>
 
       <Dialog open={Boolean(miembrosDialog)} onClose={() => setMiembrosDialog(null)} fullWidth maxWidth="sm" aria-labelledby="miembros-titulo" slotProps={{ paper: { sx: { borderRadius: 4 } } }}>
