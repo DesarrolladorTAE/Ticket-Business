@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { API_BASE_URL } from "../../../config/api";
 
 import {
   Alert,
@@ -13,7 +14,6 @@ import {
   Typography,
 } from "@mui/material";
 
-const API_BASE_URL = "https://api.thebusinessticket.com/api";
 
 const demoToken = "TOKEN_DEL_SISTEMA_DEMO";
 const demoFolio = "TBT-YYYYMMDD-XXXXXX";

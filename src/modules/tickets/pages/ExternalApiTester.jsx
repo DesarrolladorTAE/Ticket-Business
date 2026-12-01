@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { API_BASE_URL } from "../../../config/api";
 
 import {
   Alert,
@@ -14,7 +15,6 @@ import {
   Typography,
 } from "@mui/material";
 
-const API_BASE_URL = "https://api.thebusinessticket.com/api";
 
 const TEST_ENDPOINTS = [
   {

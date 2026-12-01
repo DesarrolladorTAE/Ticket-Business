@@ -1,8 +1,9 @@
 import axios from "axios";
+import { API_BASE_URL } from "../config/api";
 
 const axiosCliente = axios.create({
 
-  baseURL: "https://api.thebusinessticket.com/api",
+  baseURL: API_BASE_URL,
 
   headers: {
 

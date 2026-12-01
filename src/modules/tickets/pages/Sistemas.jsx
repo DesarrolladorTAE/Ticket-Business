@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import axiosCliente from "../../../services/axiosCliente";
+import { API_ORIGIN, mediaUrl } from "../../../config/api";
 import SystemPublicAccessPanel from "../components/SystemPublicAccessPanel";
 
 import {
@@ -38,7 +39,6 @@ import DeleteIcon from "@mui/icons-material/Delete";
 
 import Swal from "sweetalert2";
 
-const API_ORIGIN = "https://api.thebusinessticket.com";
 
 function Sistemas() {
   const [sistemas, setSistemas] = useState([]);
@@ -103,11 +103,7 @@ function Sistemas() {
       return `${API_ORIGIN}/${logo}`;
     }
 
-    if (logo.startsWith("systems/")) {
-      return `${API_ORIGIN}/storage/${logo}`;
-    }
-
-    return `${API_ORIGIN}/${logo}`;
+    return mediaUrl(logo);
   };
 
   const liberarPreviewLocal = () => {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import axiosCliente from "../../../services/axiosCliente";
+import { API_ORIGIN, mediaUrl } from "../../../config/api";
 import NuevoTicketModal from "../components/NuevoTicketModal";
 import UserAvatar from "../../../components/UserAvatar";
 import { useAuth } from "../../../auth/context/AuthContext";
@@ -36,7 +37,6 @@ import {
   Typography,
 } from "@mui/material";
 
-const API_ORIGIN = "https://api.thebusinessticket.com";
 
 function MisTickets() {
   const navigate = useNavigate();
@@ -223,11 +223,7 @@ function MisTickets() {
       return `${API_ORIGIN}/${logo}`;
     }
 
-    if (logo.startsWith("systems/")) {
-      return `${API_ORIGIN}/storage/${logo}`;
-    }
-
-    return `${API_ORIGIN}/${logo}`;
+    return mediaUrl(logo);
   };
 
   const nombreAgente = (ticket) => {
@@ -250,7 +246,7 @@ function MisTickets() {
     if (!avatarUrl && responsable.avatar_path) {
       const avatarPath = String(responsable.avatar_path).replace(/^\/+/, "");
 
-      avatarUrl = `${API_ORIGIN}/storage/${avatarPath}`;
+      avatarUrl = mediaUrl(avatarPath);
     }
 
     return {

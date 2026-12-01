@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import axiosCliente from "../../../services/axiosCliente";
+import { API_BASE_URL } from "../../../config/api";
 
 import {
   Alert,
@@ -27,7 +28,6 @@ import SendOutlinedIcon from "@mui/icons-material/SendOutlined";
 import AttachFileOutlinedIcon from "@mui/icons-material/AttachFileOutlined";
 import CloseOutlinedIcon from "@mui/icons-material/CloseOutlined";
 
-const API_BASE_URL = "https://api.thebusinessticket.com/api";
 
 const getStorageKey = (trackingCode) =>
   `TBT_SHARED_TICKET_SESSION_${trackingCode}`;
