@@ -32,7 +32,7 @@ import MiEmpresa from "../modules/company/pages/MiEmpresa";
 
 import GruposSoporte from "../modules/support-groups/pages/GruposSoporte";
 
-import RutaProtegida from "./RutaProtegida";
+import RutaProtegida from "./Rutaprotegida";
 import AdminLayout from "../layouts/AdminLayout";
 import LandingPage from "../landing/pages/LandingPage";
 import ComoFuncionaPage from "../landing/pages/ComoFuncionaPage";
