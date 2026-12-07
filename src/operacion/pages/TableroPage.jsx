@@ -1,15 +1,20 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { Box, Button, IconButton, Skeleton, Tooltip, Typography } from "@mui/material";
+import { keyframes } from "@emotion/react";
 import { alpha } from "@mui/material/styles";
 
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
 
-import { listarAgentes, listarEstados, listarTickets } from "../services/api";
-import { useAsyncData } from "../hooks/useAsyncData";
-import { PageHeader, Panel, SearchField, Aviso, EmptyState, tonoAvatar } from "../ui/kit";
+import { useAuth } from "../../auth/context/AuthContext";
+import { normalizarRol } from "../services/adapters";
+import { cambiarEstadoTicket, listarAgentes, listarEstados, listarTickets } from "../services/api";
+import { mensajeError, useAsyncData } from "../hooks/useAsyncData";
+import { useArrastreTicket } from "../board/useArrastreTicket";
+import { PageHeader, Panel, SearchField, Aviso, tonoAvatar } from "../ui/kit";
 import TicketCard from "../components/TicketCard";
 import TicketFormDialog from "../components/TicketFormDialog";
 
@@ -38,13 +43,39 @@ const cargarTablero = async () => {
   return { tickets, columnas, agentes };
 };
 
-function Columna({ columna, tickets, total, onAbrir }) {
+const aparecer = keyframes`
+  0% { transform: scale(0.94); opacity: 0.65; }
+  62% { transform: scale(1.015); opacity: 1; }
+  100% { transform: scale(1); }
+`;
+
+const elevar = keyframes`
+  0% { transform: scale(0.985) translateY(2px); }
+  100% { transform: scale(1.03) translateY(-1px); }
+`;
+
+function Columna({
+  columna,
+  tickets,
+  total,
+  onAbrir,
+  onPointerDown,
+  puedeMover,
+  esDestino,
+  altoFantasma,
+  hayArrastre,
+  ticketArrastrado,
+  destacado,
+}) {
   const visibles = tickets.slice(0, LIMITE_POR_COLUMNA);
   const vencidos = tickets.filter((ticket) => ticket.venceEstado === "overdue").length;
+  const mostrarFantasma =
+    esDestino && hayArrastre && String(ticketArrastrado?.estadoId) !== String(columna.id);
 
   return (
     <Box
-      sx={{
+      data-columna-id={columna.id}
+      sx={(theme) => ({
         flex: "0 0 310px",
         width: 310,
         display: "flex",
@@ -52,10 +83,10 @@ function Columna({ columna, tickets, total, onAbrir }) {
         minHeight: 0,
         maxHeight: "100%",
         borderRadius: "12px",
-        border: 1,
-        borderColor: "divider",
-        backgroundColor: "surface.column",
-      }}
+        border: `1px solid ${esDestino ? theme.palette.primary.main : theme.palette.divider}`,
+        backgroundColor: esDestino ? alpha(theme.palette.primary.main, 0.05) : theme.palette.surface.column,
+        transition: "border-color 140ms ease, background-color 140ms ease",
+      })}
     >
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.875, px: 1.5, py: 1.125, flexShrink: 0 }}>
         <Box
@@ -121,8 +152,40 @@ function Columna({ columna, tickets, total, onAbrir }) {
           minHeight: 60,
         }}
       >
+        {mostrarFantasma && (
+          <Box
+            aria-hidden="true"
+            sx={(theme) => ({
+              height: altoFantasma,
+              flexShrink: 0,
+              borderRadius: "10px",
+              border: `1px dashed ${alpha(theme.palette.primary.main, 0.55)}`,
+              backgroundColor: alpha(theme.palette.primary.main, 0.06),
+              display: "grid",
+              placeItems: "center",
+            })}
+          >
+            <Typography variant="caption" sx={{ color: "primary.main" }}>
+              Suelta aquí
+            </Typography>
+          </Box>
+        )}
+
         {visibles.map((ticket) => (
-          <TicketCard key={ticket.id} ticket={ticket} onAbrir={onAbrir} />
+          <Box
+            key={ticket.id}
+            sx={{
+              flexShrink: 0,
+              animation: destacado === ticket.id ? `${aparecer} 320ms cubic-bezier(0.22, 0.9, 0.24, 1)` : undefined,
+            }}
+          >
+            <TicketCard
+              ticket={ticket}
+              onAbrir={onAbrir}
+              onPointerDown={puedeMover ? onPointerDown : undefined}
+              arrastrable={puedeMover}
+            />
+          </Box>
         ))}
 
         {tickets.length > LIMITE_POR_COLUMNA && (
@@ -131,7 +194,7 @@ function Columna({ columna, tickets, total, onAbrir }) {
           </Typography>
         )}
 
-        {total === 0 && (
+        {total === 0 && !mostrarFantasma && (
           <Box
             sx={{
               display: "grid",
@@ -153,19 +216,34 @@ function Columna({ columna, tickets, total, onAbrir }) {
 }
 
 /**
- * Tablero operativo sobre `GET /tickets` y `GET /ticket-statuses`: las columnas
- * son los estados reales de la empresa, no una lista fija del cliente.
+ * Tablero operativo sobre `GET /tickets` y `GET /ticket-statuses`.
+ * Arrastrar una tarjeta actualiza la columna de forma optimista y sincroniza
+ * el estado con `PATCH /tickets/{id}/status`.
  */
 export default function TableroPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { datos, cargando, error, recargar } = useAsyncData(cargarTablero, []);
+
   const [busqueda, setBusqueda] = useState("");
   const [responsable, setResponsable] = useState(null);
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
+  const [overrides, setOverrides] = useState({});
+  const [aviso, setAviso] = useState(null);
+  const [destacado, setDestacado] = useState(null);
 
-  const tickets = useMemo(() => datos?.tickets ?? [], [datos]);
+  const tableroRef = useRef(null);
+  const rol = normalizarRol(user?.company_role || user?.role);
+  const puedeMover = rol === "admin" || rol === "supervisor";
+
+  const base = useMemo(() => datos?.tickets ?? [], [datos]);
   const columnas = datos?.columnas ?? [];
   const agentes = (datos?.agentes ?? []).slice(0, 6);
+
+  const tickets = useMemo(
+    () => base.map((ticket) => (overrides[ticket.id] ? { ...ticket, ...overrides[ticket.id] } : ticket)),
+    [base, overrides],
+  );
 
   const filtrados = useMemo(() => {
     const terminos = normalizar(busqueda).split(/\s+/).filter(Boolean);
@@ -202,11 +280,55 @@ export default function TableroPage() {
       mapa.set(ticket.estadoId, lista);
     });
 
+    // Lo recién movido encabeza su columna: el hueco de "Suelta aquí" y la
+    // tarjeta final coinciden.
+    mapa.forEach((lista) =>
+      lista.sort((a, c) => (overrides[c.id]?.movidoEn ?? 0) - (overrides[a.id]?.movidoEn ?? 0)),
+    );
+
     return mapa;
-  }, [filtrados]);
+  }, [filtrados, overrides]);
+
+  const moverTicket = async (ticket, columnaId) => {
+    const columna = columnas.find((opcion) => String(opcion.id) === String(columnaId));
+
+    if (!columna || String(ticket.estadoId) === String(columna.id)) return;
+
+    setAviso(null);
+    setOverrides((previo) => ({
+      ...previo,
+      [ticket.id]: {
+        estadoId: Number(columna.id),
+        estado: columna.nombre,
+        estadoColor: columna.color,
+        movidoEn: Date.now(),
+      },
+    }));
+    setDestacado(ticket.id);
+    window.setTimeout(() => setDestacado(null), 700);
+
+    try {
+      await cambiarEstadoTicket(ticket.id, columna.id);
+      recargar();
+    } catch (fallo) {
+      setOverrides((previo) => {
+        const copia = { ...previo };
+
+        delete copia[ticket.id];
+
+        return copia;
+      });
+      setAviso(mensajeError(fallo, "No se pudo mover el ticket."));
+    }
+  };
+
+  const { iniciar, arrastre, columnaDestino, overlayRef } = useArrastreTicket({
+    habilitado: puedeMover && !cargando,
+    onSoltar: moverTicket,
+    contenedorRef: tableroRef,
+  });
 
   const vencidos = filtrados.filter((ticket) => ticket.venceEstado === "overdue").length;
-
   const abrirTicket = (ticket) => navigate(`/tickets/${ticket.id}`);
 
   return (
@@ -214,7 +336,7 @@ export default function TableroPage() {
       <Box sx={{ px: 3, pt: 2.5, pb: 2 }}>
         <PageHeader
           titulo="Tablero"
-          descripcion={`${filtrados.length} tickets · ${vencidos} vencidos · actualizado ${new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}`}
+          descripcion={`${filtrados.length} tickets · ${vencidos} vencidos${puedeMover ? " · arrastra una tarjeta para cambiar de estado" : ""}`}
         >
           <SearchField
             valor={busqueda}
@@ -287,17 +409,25 @@ export default function TableroPage() {
           </Button>
         </PageHeader>
 
-        {error && (
+        {(error || aviso) && (
           <Panel sx={{ p: 1.5, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2 }}>
-            <Aviso>{error}</Aviso>
-            <Button size="small" variant="outlined" onClick={recargar}>
-              Reintentar
+            <Aviso>{aviso ?? error}</Aviso>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => {
+                setAviso(null);
+                if (error) recargar();
+              }}
+            >
+              {error ? "Reintentar" : "Cerrar"}
             </Button>
           </Panel>
         )}
       </Box>
 
       <Box
+        ref={tableroRef}
         sx={{
           flex: 1,
           minHeight: 0,
@@ -340,18 +470,46 @@ export default function TableroPage() {
               tickets={porEstado.get(columna.id) ?? []}
               total={(porEstado.get(columna.id) ?? []).length}
               onAbrir={abrirTicket}
+              onPointerDown={iniciar}
+              puedeMover={puedeMover}
+              esDestino={String(columnaDestino) === String(columna.id) && Boolean(arrastre)}
+              altoFantasma={arrastre?.alto ?? 72}
+              hayArrastre={Boolean(arrastre) && !arrastre?.soltando}
+              ticketArrastrado={arrastre?.ticket ?? null}
+              destacado={destacado}
             />
           ))}
-
-        {!cargando && columnas.length === 0 && (
-          <Panel sx={{ width: "100%" }}>
-            <EmptyState
-              titulo="Sin estados configurados"
-              descripcion="Crea los estados del flujo en la base de la empresa para ver el tablero."
-            />
-          </Panel>
-        )}
       </Box>
+
+      {arrastre &&
+        createPortal(
+          <Box
+            ref={overlayRef}
+            aria-hidden="true"
+            sx={{
+              position: "fixed",
+              left: 0,
+              top: 0,
+              width: arrastre.ancho,
+              zIndex: 1500,
+              pointerEvents: "none",
+              willChange: "transform",
+              visibility: "visible",
+            }}
+          >
+            <Box
+              sx={(theme) => ({
+                animation: `${elevar} 170ms cubic-bezier(0.2, 0.8, 0.2, 1)`,
+                borderRadius: "10px",
+                outline: `1px solid ${alpha(theme.palette.primary.main, 0.35)}`,
+                outlineOffset: 0,
+              })}
+            >
+              <TicketCard ticket={arrastre.ticket} />
+            </Box>
+          </Box>,
+          document.body,
+        )}
 
       <TicketFormDialog
         abierto={nuevoAbierto}

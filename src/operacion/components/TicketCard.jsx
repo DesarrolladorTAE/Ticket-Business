@@ -9,8 +9,11 @@ import { PriorityBars, TagChip, fechaCorta, tonoAvatar } from "../ui/kit";
 /**
  * Tarjeta del tablero: folio + prioridad, título, una etiqueta y vencimiento
  * con responsable. Sin story points porque el modelo real no los guarda.
+ *
+ * `arrastrando` deja un hueco fantasma en la columna de origen mientras el
+ * overlay flotante sigue al puntero.
  */
-function TicketCard({ ticket, onAbrir }) {
+function TicketCard({ ticket, onAbrir, onPointerDown, arrastrando = false, arrastrable = false }) {
   const etiqueta = ticket.etiquetas?.[0] ?? null;
 
   const abrir = () => onAbrir?.(ticket);
@@ -30,21 +33,29 @@ function TicketCard({ ticket, onAbrir }) {
       role="button"
       tabIndex={0}
       aria-label={`${ticket.folio}: ${ticket.titulo}`}
+      data-ticket-id={ticket.id}
       onClick={abrir}
       onKeyDown={conTeclado}
+      onDragStart={(evento) => evento.preventDefault()}
+      onPointerDown={onPointerDown ? (evento) => onPointerDown(evento, ticket) : undefined}
       sx={(theme) => ({
         display: "flex",
         flexDirection: "column",
         gap: 0.75,
         padding: "10px 12px 11px",
         borderRadius: "10px",
-        border: `1px solid ${theme.palette.divider}`,
+        border: `1px ${arrastrando ? "dashed" : "solid"} ${theme.palette.divider}`,
         backgroundColor: theme.palette.surface.card,
-        cursor: "pointer",
-        transition: "border-color 140ms ease",
-        "&:hover": {
-          borderColor: alpha(theme.palette.text.primary, theme.palette.mode === "dark" ? 0.32 : 0.22),
-        },
+        cursor: arrastrable ? "grab" : "pointer",
+        opacity: arrastrando ? 0.32 : 1,
+        touchAction: arrastrable ? "none" : "auto",
+        transition: "border-color 140ms ease, opacity 120ms ease",
+        "&:active": arrastrable ? { cursor: "grabbing" } : undefined,
+        "&:hover": arrastrando
+          ? undefined
+          : {
+              borderColor: alpha(theme.palette.text.primary, theme.palette.mode === "dark" ? 0.32 : 0.22),
+            },
         "&:focus-visible": {
           outline: `2px solid ${alpha(theme.palette.primary.main, 0.55)}`,
           outlineOffset: 1,
