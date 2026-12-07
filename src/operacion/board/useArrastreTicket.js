@@ -10,13 +10,57 @@ const prefiereMenosMovimiento = () =>
   typeof window !== "undefined" &&
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-const columnaEnPunto = (x, y) => {
-  const nodo = document.elementFromPoint(x, y);
-  const columna = nodo?.closest?.("[data-columna-id]");
+const indiceEnPunto = (columnaId, y, ticketId) => {
+  const columna = document.querySelector(`[data-columna-id="${columnaId}"]`);
 
-  return columna?.getAttribute("data-columna-id") ?? null;
+  if (!columna) return 0;
+
+  const hueco = columna.querySelector("[data-hueco]");
+  const cajaHueco = hueco?.getBoundingClientRect() ?? null;
+  const ajuste = cajaHueco ? cajaHueco.height + 8 : 0;
+
+  const tarjetas = Array.from(columna.querySelectorAll("[data-ticket-id]")).filter(
+    (tarjeta) => tarjeta.getAttribute("data-ticket-id") !== String(ticketId),
+  );
+
+  let indice = 0;
+
+  for (const tarjeta of tarjetas) {
+    const caja = tarjeta.getBoundingClientRect();
+    // El hueco ocupa espacio: se descuenta para medir el layout real.
+    const arriba = cajaHueco && caja.top > cajaHueco.top ? caja.top - ajuste : caja.top;
+
+    if (y > arriba + caja.height / 2) indice += 1;
+    else break;
+  }
+
+  return indice;
 };
+const columnaEnPunto = (x, y) => {
+  const columnas = Array.from(document.querySelectorAll("[data-columna-id]"));
+  let mejor = null;
+  let menorDistancia = Infinity;
 
+  for (const columna of columnas) {
+    const caja = columna.getBoundingClientRect();
+
+    if (y < caja.top || y > caja.bottom) continue;
+
+    const distancia =
+      x < caja.left ? caja.left - x : x > caja.right ? x - caja.right : 0;
+
+    if (distancia < menorDistancia && distancia <= 24) {
+      menorDistancia = distancia;
+      mejor = columna;
+    }
+  }
+
+  if (mejor) return mejor.getAttribute("data-columna-id");
+
+  const nodo = document.elementFromPoint(x, y);
+
+  return nodo?.closest?.("[data-columna-id]")?.getAttribute("data-columna-id") ?? null;
+};
 /**
  * Arrastre de tarjetas con física de resorte.
  *
@@ -31,9 +75,10 @@ const columnaEnPunto = (x, y) => {
  *   contenedorRef: { current: HTMLElement|null },
  * }} opciones
  */
-export function useArrastreTicket({ habilitado, onSoltar, contenedorRef }) {
+export function useArrastreTicket({ habilitado, onSoltar, onArrastrar, contenedorRef }) {
   const [arrastre, setArrastre] = useState(null);
   const [columnaDestino, setColumnaDestino] = useState(null);
+  const [indiceDestino, setIndiceDestino] = useState(null);
 
   const overlayRef = useRef(null);
   const estadoRef = useRef(null);
@@ -43,12 +88,14 @@ export function useArrastreTicket({ habilitado, onSoltar, contenedorRef }) {
   const ultimoPuntoRef = useRef({ x: 0, y: 0 });
   const habilitadoRef = useRef(habilitado);
   const onSoltarRef = useRef(onSoltar);
+  const onArrastrarRef = useRef(onArrastrar);
   const reducidoRef = useRef(prefiereMenosMovimiento());
 
   useEffect(() => {
     habilitadoRef.current = habilitado;
     onSoltarRef.current = onSoltar;
-  }, [habilitado, onSoltar]);
+    onArrastrarRef.current = onArrastrar;
+  }, [habilitado, onSoltar, onArrastrar]);
 
   // Posición inicial antes del primer pintado; después solo manda la física.
   useLayoutEffect(() => {
@@ -196,9 +243,12 @@ export function useArrastreTicket({ habilitado, onSoltar, contenedorRef }) {
           ultimo: performance.now(),
           arrastrando: true,
           entregando: false,
+          columnaDestino: null,
+          indice: 0,
         };
 
         document.body.style.userSelect = "none";
+        onArrastrarRef.current?.();
         setArrastre({
           ticket: candidato.ticket,
           ancho: rect.width,
@@ -232,7 +282,42 @@ export function useArrastreTicket({ habilitado, onSoltar, contenedorRef }) {
 
       const destino = columnaEnPunto(evento.clientX, evento.clientY);
 
+      if (!destino) {
+        estado.columnaDestino = null;
+        estado.indice = 0;
+        setColumnaDestino(null);
+        setIndiceDestino(null);
+        return;
+      }
+
+      if (destino !== estado.columnaDestino) {
+        estado.columnaDestino = destino;
+        estado.indice = indiceEnPunto(destino, evento.clientY, candidato.ticket.id);
+        setColumnaDestino(destino);
+        setIndiceDestino(estado.indice);
+        return;
+      }
+
+      // Avance por umbrales: el hueco se mueve de uno en uno y el índice
+      // aplicado coincide siempre con el hueco visible.
+      const columna = document.querySelector(`[data-columna-id="${destino}"]`);
+      const cajaHueco = columna?.querySelector("[data-hueco]")?.getBoundingClientRect();
+      const total = columna
+        ? Array.from(columna.querySelectorAll("[data-ticket-id]")).filter(
+            (tarjeta) => tarjeta.getAttribute("data-ticket-id") !== String(candidato.ticket.id),
+          ).length
+        : 0;
+
+      if (cajaHueco) {
+        if (evento.clientY < cajaHueco.top - 6 && estado.indice > 0) {
+          estado.indice -= 1;
+        } else if (evento.clientY > cajaHueco.bottom + 6 && estado.indice < total) {
+          estado.indice += 1;
+        }
+      }
+
       setColumnaDestino((previo) => (previo === destino ? previo : destino));
+      setIndiceDestino((previo) => (previo === estado.indice ? previo : estado.indice));
     };
 
     const alSoltar = (evento) => {
@@ -248,23 +333,39 @@ export function useArrastreTicket({ habilitado, onSoltar, contenedorRef }) {
 
       const destino = columnaEnPunto(evento.clientX, evento.clientY);
 
-      if (!destino || String(destino) === String(candidato.ticket.estadoId)) {
+      if (!destino) {
         volverAlOrigen();
         return;
       }
 
       const nodoColumna = document.querySelector(`[data-columna-id="${destino}"]`);
       const caja = nodoColumna?.getBoundingClientRect();
+      const indice = estado.indice ?? 0;
 
       estado.entregando = true;
       estado.arrastrando = false;
 
-      if (caja) estado.target = { x: caja.left + 12, y: caja.top + 46 };
+      if (caja && nodoColumna) {
+        const tarjetas = Array.from(nodoColumna.querySelectorAll("[data-ticket-id]")).filter(
+          (tarjeta) => tarjeta.getAttribute("data-ticket-id") !== String(candidato.ticket.id),
+        );
+        const referencia = tarjetas[indice];
+        const ultima = tarjetas[tarjetas.length - 1];
+        const y = referencia
+          ? referencia.getBoundingClientRect().top
+          : ultima
+            ? ultima.getBoundingClientRect().bottom + 8
+            : caja.top + 46;
+
+        estado.target = { x: caja.left + 12, y };
+      }
 
       setArrastre((previo) => (previo ? { ...previo, soltando: true } : previo));
       setColumnaDestino(null);
+      setIndiceDestino(null);
 
-      onSoltarRef.current?.(candidato.ticket, destino);
+      onArrastrarRef.current?.();
+      onSoltarRef.current?.(candidato.ticket, destino, indice, candidato.columnaOrigen);
 
       window.setTimeout(finalizar, 250);
     };
@@ -292,6 +393,8 @@ export function useArrastreTicket({ habilitado, onSoltar, contenedorRef }) {
     candidatoRef.current = {
       ticket,
       rect,
+      columnaOrigen:
+        evento.currentTarget.closest("[data-columna-id]")?.getAttribute("data-columna-id") ?? null,
       offsetX: evento.clientX - rect.left,
       offsetY: evento.clientY - rect.top,
       x: evento.clientX,
@@ -301,5 +404,5 @@ export function useArrastreTicket({ habilitado, onSoltar, contenedorRef }) {
     ultimoPuntoRef.current = { x: evento.clientX, y: evento.clientY };
   }, []);
 
-  return { iniciar, arrastre, columnaDestino, overlayRef };
+  return { iniciar, arrastre, columnaDestino, indiceDestino, overlayRef };
 }

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { Box, Button, IconButton, Skeleton, Tooltip, Typography } from "@mui/material";
@@ -64,13 +64,40 @@ function Columna({
   esDestino,
   altoFantasma,
   hayArrastre,
-  ticketArrastrado,
+  indiceFantasma,
+  ticketArrastradoId,
   destacado,
 }) {
   const visibles = tickets.slice(0, LIMITE_POR_COLUMNA);
+  // La tarjeta que se arrastra sale de la lista: su hueco ocupa el lugar y el
+  // índice visible coincide con el índice que se persiste.
+  const visiblesRender =
+    ticketArrastradoId != null
+      ? visibles.filter((ticket) => ticket.id !== ticketArrastradoId)
+      : visibles;
   const vencidos = tickets.filter((ticket) => ticket.venceEstado === "overdue").length;
-  const mostrarFantasma =
-    esDestino && hayArrastre && String(ticketArrastrado?.estadoId) !== String(columna.id);
+  const mostrarFantasma = esDestino && hayArrastre;
+  const indiceHueco = Math.max(0, Math.min(indiceFantasma ?? 0, visiblesRender.length));
+
+  const hueco = (
+    <Box
+      aria-hidden="true"
+      data-hueco="true"
+      sx={(theme) => ({
+        height: altoFantasma,
+        flexShrink: 0,
+        borderRadius: "10px",
+        border: `1px dashed ${alpha(theme.palette.primary.main, 0.55)}`,
+        backgroundColor: alpha(theme.palette.primary.main, 0.06),
+        display: "grid",
+        placeItems: "center",
+      })}
+    >
+      <Typography variant="caption" sx={{ color: "primary.main" }}>
+        Suelta aquí
+      </Typography>
+    </Box>
+  );
 
   return (
     <Box
@@ -152,41 +179,30 @@ function Columna({
           minHeight: 60,
         }}
       >
-        {mostrarFantasma && (
-          <Box
-            aria-hidden="true"
-            sx={(theme) => ({
-              height: altoFantasma,
-              flexShrink: 0,
-              borderRadius: "10px",
-              border: `1px dashed ${alpha(theme.palette.primary.main, 0.55)}`,
-              backgroundColor: alpha(theme.palette.primary.main, 0.06),
-              display: "grid",
-              placeItems: "center",
-            })}
-          >
-            <Typography variant="caption" sx={{ color: "primary.main" }}>
-              Suelta aquí
-            </Typography>
-          </Box>
-        )}
 
-        {visibles.map((ticket) => (
-          <Box
-            key={ticket.id}
-            sx={{
-              flexShrink: 0,
-              animation: destacado === ticket.id ? `${aparecer} 320ms cubic-bezier(0.22, 0.9, 0.24, 1)` : undefined,
-            }}
-          >
-            <TicketCard
-              ticket={ticket}
-              onAbrir={onAbrir}
-              onPointerDown={puedeMover ? onPointerDown : undefined}
-              arrastrable={puedeMover}
-            />
-          </Box>
+        {visiblesRender.map((ticket, indice) => (
+          <Fragment key={ticket.id}>
+            {mostrarFantasma && indiceHueco === indice && hueco}
+            <Box
+              sx={{
+                flexShrink: 0,
+                animation:
+                  destacado === ticket.id
+                    ? `${aparecer} 320ms cubic-bezier(0.22, 0.9, 0.24, 1)`
+                    : undefined,
+              }}
+            >
+              <TicketCard
+                ticket={ticket}
+                onAbrir={onAbrir}
+                onPointerDown={puedeMover ? onPointerDown : undefined}
+                arrastrable={puedeMover}
+              />
+            </Box>
+          </Fragment>
         ))}
+
+        {mostrarFantasma && indiceHueco >= visiblesRender.length && hueco}
 
         {tickets.length > LIMITE_POR_COLUMNA && (
           <Typography variant="caption" sx={{ color: "text.disabled", textAlign: "center", py: 0.5 }}>
@@ -280,56 +296,103 @@ export default function TableroPage() {
       mapa.set(ticket.estadoId, lista);
     });
 
-    // Lo recién movido encabeza su columna: el hueco de "Suelta aquí" y la
-    // tarjeta final coinciden.
     mapa.forEach((lista) =>
-      lista.sort((a, c) => (overrides[c.id]?.movidoEn ?? 0) - (overrides[a.id]?.movidoEn ?? 0)),
+      lista.sort(
+        (a, c) =>
+          (a.posicion ?? 0) - (c.posicion ?? 0) ||
+          new Date(c.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      ),
     );
 
     return mapa;
-  }, [filtrados, overrides]);
+  }, [filtrados]);
 
-  const moverTicket = async (ticket, columnaId) => {
-    const columna = columnas.find((opcion) => String(opcion.id) === String(columnaId));
+  const moverTicket = async (ticket, columnaId, indice, columnaOrigenId) => {
+    const destino = columnas.find((opcion) => String(opcion.id) === String(columnaId));
 
-    if (!columna || String(ticket.estadoId) === String(columna.id)) return;
+    if (!destino) return;
+
+    const origenId = columnaOrigenId ?? ticket.estadoId;
+    const mismoEstado = String(origenId) === String(destino.id);
+    const listaOrigen = porEstado.get(Number(origenId)) ?? [];
+    const indiceActual = listaOrigen.findIndex((item) => item.id === ticket.id);
+    const base = (mismoEstado ? listaOrigen : porEstado.get(destino.id) ?? []).filter(
+      (item) => item.id !== ticket.id,
+    );
+    const indiceFinal = Math.max(
+      0,
+      Math.min(Number.isInteger(indice) ? indice : base.length, base.length),
+    );
+
+    if (mismoEstado && indiceFinal === indiceActual) return;
+
+    const movido = {
+      ...ticket,
+      estadoId: Number(destino.id),
+      estado: destino.nombre,
+      estadoColor: destino.color,
+    };
+    const listaFinal = [...base];
+
+    listaFinal.splice(indiceFinal, 0, movido);
+
+    const cambios = {};
+
+    listaFinal.forEach((item, posicion) => {
+      cambios[item.id] = {
+        ...(overrides[item.id] ?? {}),
+        estadoId: Number(destino.id),
+        estado: destino.nombre,
+        estadoColor: destino.color,
+        posicion,
+      };
+    });
+
+    if (!mismoEstado) {
+      listaOrigen
+        .filter((item) => item.id !== ticket.id)
+        .forEach((item, posicion) => {
+          cambios[item.id] = { ...(overrides[item.id] ?? {}), posicion };
+        });
+    }
 
     setAviso(null);
-    setOverrides((previo) => ({
-      ...previo,
-      [ticket.id]: {
-        estadoId: Number(columna.id),
-        estado: columna.nombre,
-        estadoColor: columna.color,
-        movidoEn: Date.now(),
-      },
-    }));
+    setOverrides((previo) => ({ ...previo, ...cambios }));
     setDestacado(ticket.id);
     window.setTimeout(() => setDestacado(null), 700);
 
     try {
-      await cambiarEstadoTicket(ticket.id, columna.id);
+      await cambiarEstadoTicket(ticket.id, destino.id, indiceFinal);
       recargar();
     } catch (fallo) {
       setOverrides((previo) => {
         const copia = { ...previo };
 
-        delete copia[ticket.id];
+        Object.keys(cambios).forEach((id) => {
+          delete copia[id];
+        });
 
         return copia;
       });
       setAviso(mensajeError(fallo, "No se pudo mover el ticket."));
     }
   };
-
-  const { iniciar, arrastre, columnaDestino, overlayRef } = useArrastreTicket({
+  const { iniciar, arrastre, columnaDestino, indiceDestino, overlayRef } = useArrastreTicket({
     habilitado: puedeMover && !cargando,
     onSoltar: moverTicket,
+    onArrastrar: () => {
+      ultimoArrastreRef.current = performance.now();
+    },
     contenedorRef: tableroRef,
   });
 
   const vencidos = filtrados.filter((ticket) => ticket.venceEstado === "overdue").length;
-  const abrirTicket = (ticket) => navigate(`/tickets/${ticket.id}`);
+  const ultimoArrastreRef = useRef(0);
+  const abrirTicket = (ticket) => {
+    if (performance.now() - ultimoArrastreRef.current < 350) return;
+
+    navigate(`/tickets/${ticket.id}`);
+  };
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
@@ -475,7 +538,8 @@ export default function TableroPage() {
               esDestino={String(columnaDestino) === String(columna.id) && Boolean(arrastre)}
               altoFantasma={arrastre?.alto ?? 72}
               hayArrastre={Boolean(arrastre) && !arrastre?.soltando}
-              ticketArrastrado={arrastre?.ticket ?? null}
+              indiceFantasma={indiceDestino}
+              ticketArrastradoId={arrastre?.ticket?.id ?? null}
               destacado={destacado}
             />
           ))}

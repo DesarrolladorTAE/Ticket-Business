@@ -92,6 +92,7 @@ export const normalizarTicket = (crudo) => {
     estadoId: estado?.id ?? crudo.status_id ?? null,
     estado: estado?.nombre ?? crudo.status_nombre ?? "Sin estado",
     estadoColor: estado?.color ?? null,
+    posicion: Number(crudo.position ?? 0),
 
     prioridadId: prioridad?.id ?? crudo.priority_id ?? null,
     prioridad: prioridad?.nombre ?? crudo.priority_nombre ?? "Sin prioridad",
