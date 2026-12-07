@@ -163,39 +163,6 @@ export default function OperationShell() {
           overflow: "hidden",
         }}
       >
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 1,
-            height: 52,
-            px: colapsado ? 0 : 1.75,
-            justifyContent: colapsado ? "center" : "flex-start",
-            flexShrink: 0,
-          }}
-        >
-          <Box
-            sx={{
-              width: 24,
-              height: 24,
-              borderRadius: "6px",
-              backgroundColor: "primary.main",
-              color: "#FFFFFF",
-              display: "grid",
-              placeItems: "center",
-              fontSize: "0.75rem",
-              fontWeight: 700,
-              flexShrink: 0,
-            }}
-          >
-            p
-          </Box>
-          {!colapsado && (
-            <Typography sx={{ fontSize: "0.8125rem", fontWeight: 600, letterSpacing: "-0.01em" }}>
-              panel-ticket
-            </Typography>
-          )}
-        </Box>
 
         <Box sx={{ flex: 1, overflowY: "auto", px: colapsado ? 1 : 1.25, pb: 1 }}>
           {grupos.map((grupo) => (
