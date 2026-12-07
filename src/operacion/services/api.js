@@ -56,10 +56,11 @@ export const actualizarTicket = async (id, payload) => {
   return normalizarTicket(extraer(respuesta));
 };
 
-export const cambiarEstadoTicket = async (id, statusId, position) => {
+export const cambiarEstadoTicket = async (id, statusId, position, feedback) => {
   const payload = { status_id: statusId };
 
   if (Number.isInteger(position)) payload.position = position;
+  if (feedback) payload.feedback = feedback;
 
   const respuesta = await http.patch(`/tickets/${id}/status`, payload);
 

@@ -17,6 +17,7 @@ import { useArrastreTicket } from "../board/useArrastreTicket";
 import { PageHeader, Panel, SearchField, Aviso, tonoAvatar } from "../ui/kit";
 import TicketCard from "../components/TicketCard";
 import TicketFormDialog from "../components/TicketFormDialog";
+import ResolverTicketDialog from "../components/ResolverTicketDialog";
 
 const LIMITE_POR_COLUMNA = 60;
 
@@ -60,7 +61,7 @@ function Columna({
   total,
   onAbrir,
   onPointerDown,
-  puedeMover,
+  puedeMoverTicket,
   esDestino,
   altoFantasma,
   hayArrastre,
@@ -180,7 +181,10 @@ function Columna({
         }}
       >
 
-        {visiblesRender.map((ticket, indice) => (
+        {visiblesRender.map((ticket, indice) => {
+          const arrastrable = puedeMoverTicket(ticket);
+
+          return (
           <Fragment key={ticket.id}>
             {mostrarFantasma && indiceHueco === indice && hueco}
             <Box
@@ -195,12 +199,13 @@ function Columna({
               <TicketCard
                 ticket={ticket}
                 onAbrir={onAbrir}
-                onPointerDown={puedeMover ? onPointerDown : undefined}
-                arrastrable={puedeMover}
+                onPointerDown={arrastrable ? onPointerDown : undefined}
+                arrastrable={arrastrable}
               />
             </Box>
           </Fragment>
-        ))}
+          );
+        })}
 
         {mostrarFantasma && indiceHueco >= visiblesRender.length && hueco}
 
@@ -247,10 +252,15 @@ export default function TableroPage() {
   const [overrides, setOverrides] = useState({});
   const [aviso, setAviso] = useState(null);
   const [destacado, setDestacado] = useState(null);
+  const [resolucionPendiente, setResolucionPendiente] = useState(null);
+  const [guardandoResolucion, setGuardandoResolucion] = useState(false);
+  const [errorResolucion, setErrorResolucion] = useState(null);
 
   const tableroRef = useRef(null);
   const rol = normalizarRol(user?.company_role || user?.role);
-  const puedeMover = rol === "admin" || rol === "supervisor";
+  const esGestor = rol === "admin" || rol === "supervisor";
+  const esAgente = rol === "agent";
+  const puedeMover = esGestor || esAgente;
 
   const base = useMemo(() => datos?.tickets ?? [], [datos]);
   const columnas = datos?.columnas ?? [];
@@ -307,11 +317,35 @@ export default function TableroPage() {
     return mapa;
   }, [filtrados]);
 
-  const moverTicket = async (ticket, columnaId, indice, columnaOrigenId) => {
-    const destino = columnas.find((opcion) => String(opcion.id) === String(columnaId));
+  const primerEstadoId = columnas[0]?.id ?? null;
 
-    if (!destino) return;
+  const puedeMoverTicket = (ticket) => {
+    if (esGestor) return true;
+    if (!esAgente) return false;
 
+    const propio =
+      ticket.responsableId != null && String(ticket.responsableId) === String(user?.id);
+    const libre =
+      ticket.responsableId == null && String(ticket.estadoId) === String(primerEstadoId);
+
+    return propio || libre;
+  };
+
+  const destinoPermitido = (columna) => {
+    if (esGestor) return true;
+
+    const nombre = String(columna?.nombre ?? "").toLowerCase();
+
+    return /proceso|resuelto|finalizado|terminado/.test(nombre) && !/cerrado/.test(nombre);
+  };
+
+  const destinoEsResolucion = (columna) => {
+    const nombre = String(columna?.nombre ?? "").toLowerCase();
+
+    return /resuelto|finalizado|terminado/.test(nombre);
+  };
+
+  const aplicarMovimiento = async (ticket, destino, indice, columnaOrigenId, feedback) => {
     const origenId = columnaOrigenId ?? ticket.estadoId;
     const mismoEstado = String(origenId) === String(destino.id);
     const listaOrigen = porEstado.get(Number(origenId)) ?? [];
@@ -324,7 +358,7 @@ export default function TableroPage() {
       Math.min(Number.isInteger(indice) ? indice : base.length, base.length),
     );
 
-    if (mismoEstado && indiceFinal === indiceActual) return;
+    if (mismoEstado && indiceFinal === indiceActual) return true;
 
     const movido = {
       ...ticket,
@@ -362,8 +396,10 @@ export default function TableroPage() {
     window.setTimeout(() => setDestacado(null), 700);
 
     try {
-      await cambiarEstadoTicket(ticket.id, destino.id, indiceFinal);
+      await cambiarEstadoTicket(ticket.id, destino.id, indiceFinal, feedback);
       recargar();
+
+      return true;
     } catch (fallo) {
       setOverrides((previo) => {
         const copia = { ...previo };
@@ -375,7 +411,49 @@ export default function TableroPage() {
         return copia;
       });
       setAviso(mensajeError(fallo, "No se pudo mover el ticket."));
+
+      return false;
     }
+  };
+
+  const moverTicket = async (ticket, columnaId, indice, columnaOrigenId) => {
+    const destino = columnas.find((opcion) => String(opcion.id) === String(columnaId));
+
+    if (!destino) return;
+
+    if (!puedeMoverTicket(ticket)) {
+      setAviso("Solo puedes mover los tickets asignados a ti.");
+      return;
+    }
+
+    if (!destinoPermitido(destino)) {
+      setAviso("El cierre del ticket lo realiza un administrador o supervisor.");
+      return;
+    }
+
+    if (esAgente && destinoEsResolucion(destino)) {
+      setErrorResolucion(null);
+      setResolucionPendiente({ ticket, destino, indice, columnaOrigenId });
+      return;
+    }
+
+    await aplicarMovimiento(ticket, destino, indice, columnaOrigenId, null);
+  };
+
+  const confirmarResolucion = async (feedback) => {
+    if (!resolucionPendiente) return;
+
+    const { ticket, destino, indice, columnaOrigenId } = resolucionPendiente;
+
+    setGuardandoResolucion(true);
+    setErrorResolucion(null);
+
+    const aplicado = await aplicarMovimiento(ticket, destino, indice, columnaOrigenId, feedback);
+
+    setGuardandoResolucion(false);
+
+    if (aplicado) setResolucionPendiente(null);
+    else setErrorResolucion("No se pudo resolver el ticket. Revisa el mensaje e inténtalo de nuevo.");
   };
   const { iniciar, arrastre, columnaDestino, indiceDestino, overlayRef } = useArrastreTicket({
     habilitado: puedeMover && !cargando,
@@ -534,8 +612,12 @@ export default function TableroPage() {
               total={(porEstado.get(columna.id) ?? []).length}
               onAbrir={abrirTicket}
               onPointerDown={iniciar}
-              puedeMover={puedeMover}
-              esDestino={String(columnaDestino) === String(columna.id) && Boolean(arrastre)}
+              puedeMoverTicket={puedeMoverTicket}
+              esDestino={
+                String(columnaDestino) === String(columna.id) &&
+                Boolean(arrastre) &&
+                destinoPermitido(columna)
+              }
               altoFantasma={arrastre?.alto ?? 72}
               hayArrastre={Boolean(arrastre) && !arrastre?.soltando}
               indiceFantasma={indiceDestino}
@@ -582,6 +664,19 @@ export default function TableroPage() {
           setNuevoAbierto(false);
           recargar();
         }}
+      />
+
+      <ResolverTicketDialog
+        key={resolucionPendiente?.ticket?.id ?? "sin-ticket"}
+        abierto={Boolean(resolucionPendiente)}
+        ticket={resolucionPendiente?.ticket}
+        guardando={guardandoResolucion}
+        error={errorResolucion}
+        onCerrar={() => {
+          setResolucionPendiente(null);
+          setErrorResolucion(null);
+        }}
+        onConfirmar={confirmarResolucion}
       />
     </Box>
   );
