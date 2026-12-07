@@ -89,6 +89,9 @@ export const tableroTickets = async () => {
 
 /* --------------------------------- Mensajes -------------------------------- */
 
+export const obtenerBitacora = async (ticketId) =>
+  extraer(await http.get(`/tickets/${ticketId}/bitacora`));
+
 export const listarMensajes = async (ticketId) => {
   const respuesta = await http.get(`/tickets/${ticketId}/messages`);
 

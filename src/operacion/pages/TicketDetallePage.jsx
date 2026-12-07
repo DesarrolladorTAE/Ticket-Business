@@ -37,6 +37,7 @@ import {
   listarEtiquetas,
   listarEtiquetasDeTicket,
   listarMensajes,
+  obtenerBitacora,
   obtenerTicket,
   quitarEtiqueta,
   resolverTicket,
@@ -63,15 +64,25 @@ const cargarDetalle = (id) => async () => {
 
   if (!ticket) return null;
 
-  const [mensajes, estados, agentes, catalogoEtiquetas, etiquetasTicket] = await Promise.all([
-    listarMensajes(id).catch(() => []),
-    listarEstados().catch(() => []),
-    agentesDisponibles(id).catch(() => []),
-    listarEtiquetas().catch(() => []),
-    listarEtiquetasDeTicket(id).catch(() => []),
-  ]);
+  const [mensajes, estados, agentes, catalogoEtiquetas, etiquetasTicket, bitacora] =
+    await Promise.all([
+      listarMensajes(id).catch(() => []),
+      listarEstados().catch(() => []),
+      agentesDisponibles(id).catch(() => []),
+      listarEtiquetas().catch(() => []),
+      listarEtiquetasDeTicket(id).catch(() => []),
+      obtenerBitacora(id).catch(() => null),
+    ]);
 
-  return { ticket, mensajes, estados, agentes, catalogoEtiquetas, etiquetasTicket };
+  return {
+    ticket,
+    mensajes,
+    estados,
+    agentes,
+    catalogoEtiquetas,
+    etiquetasTicket,
+    bitacora,
+  };
 };
 
 const inicialesAutor = (nombre) =>
@@ -196,6 +207,9 @@ export default function TicketDetallePage() {
   const agentes = datos?.agentes ?? [];
   const etiquetasTicket = useMemo(() => datos?.etiquetasTicket ?? [], [datos]);
   const catalogoEtiquetas = useMemo(() => datos?.catalogoEtiquetas ?? [], [datos]);
+  const bitacora = datos?.bitacora;
+  const avisosBitacora = bitacora?.notificaciones ?? [];
+  const historialBitacora = bitacora?.historial ?? [];
 
   const etiquetasDisponibles = useMemo(
     () =>
@@ -494,6 +508,67 @@ export default function TicketDetallePage() {
             </Box>
           </Panel>
 
+          {gestiona && (
+            <Panel>
+              <Typography variant="h5" sx={{ mb: 0.25 }}>
+                Bitácora
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Avisos enviados y cambios registrados
+              </Typography>
+
+              <Box sx={{ mt: 1.25, maxHeight: 280, overflowY: "auto" }}>
+                {avisosBitacora.length === 0 && historialBitacora.length === 0 && (
+                  <Typography variant="caption" sx={{ color: "text.disabled" }}>
+                    Sin registros todavía.
+                  </Typography>
+                )}
+
+                {avisosBitacora.map((aviso) => (
+                  <Box
+                    key={`aviso-${aviso.id}`}
+                    sx={{ py: 1, borderTop: 1, borderColor: "divider" }}
+                  >
+                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                      {aviso.title}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ display: "block" }}
+                    >
+                      {aviso.correo ?? aviso.destinatario ?? "—"} · {fechaHora(aviso.created_at)}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{ color: aviso.read_at ? "success.main" : "text.disabled" }}
+                    >
+                      {aviso.read_at ? "Leída" : "Pendiente de lectura"}
+                    </Typography>
+                  </Box>
+                ))}
+
+                {historialBitacora.map((cambio) => (
+                  <Box
+                    key={`cambio-${cambio.id}`}
+                    sx={{ py: 1, borderTop: 1, borderColor: "divider" }}
+                  >
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ display: "block" }}
+                    >
+                      {cambio.usuario ?? "Sistema"} · {fechaHora(cambio.created_at)}
+                    </Typography>
+                    <Typography variant="body2">
+                      {cambio.campo_modificado}: {cambio.valor_anterior ?? "—"} →{" "}
+                      {cambio.valor_nuevo ?? "—"}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+            </Panel>
+          )}
           {ticket.adjuntos.length > 0 && (
             <Panel>
               <Typography variant="h5" sx={{ mb: 1 }}>
