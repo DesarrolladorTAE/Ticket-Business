@@ -1,0 +1,146 @@
+import { memo } from "react";
+import { Avatar, Box, Tooltip, Typography } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+
+import EventRoundedIcon from "@mui/icons-material/EventRounded";
+
+import { PriorityBars, TagChip, fechaCorta, tonoAvatar } from "../ui/kit";
+
+/**
+ * Tarjeta del tablero: folio + prioridad, título, una etiqueta y vencimiento
+ * con responsable. Sin story points porque el modelo real no los guarda.
+ */
+function TicketCard({ ticket, onAbrir }) {
+  const etiqueta = ticket.etiquetas?.[0] ?? null;
+
+  const abrir = () => onAbrir?.(ticket);
+  const conTeclado = (evento) => {
+    if (evento.key === "Enter" || evento.key === " ") {
+      evento.preventDefault();
+      abrir();
+    }
+  };
+
+  const finalizado = /resuelt|cerrad|finaliz/i.test(ticket.estado);
+  const vencido = ticket.venceEstado === "overdue" && !finalizado;
+
+  return (
+    <Box
+      component="article"
+      role="button"
+      tabIndex={0}
+      aria-label={`${ticket.folio}: ${ticket.titulo}`}
+      onClick={abrir}
+      onKeyDown={conTeclado}
+      sx={(theme) => ({
+        display: "flex",
+        flexDirection: "column",
+        gap: 0.75,
+        padding: "10px 12px 11px",
+        borderRadius: "10px",
+        border: `1px solid ${theme.palette.divider}`,
+        backgroundColor: theme.palette.surface.card,
+        cursor: "pointer",
+        transition: "border-color 140ms ease",
+        "&:hover": {
+          borderColor: alpha(theme.palette.text.primary, theme.palette.mode === "dark" ? 0.32 : 0.22),
+        },
+        "&:focus-visible": {
+          outline: `2px solid ${alpha(theme.palette.primary.main, 0.55)}`,
+          outlineOffset: 1,
+        },
+      })}
+    >
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
+        <Typography
+          component="span"
+          sx={(theme) => ({ ...theme.typography.mono, color: theme.palette.text.secondary, lineHeight: 1 })}
+        >
+          {ticket.folio}
+        </Typography>
+        <Tooltip title={`Prioridad ${ticket.prioridad}`}>
+          <Box component="span" sx={{ display: "inline-flex" }}>
+            <PriorityBars nombre={ticket.prioridad} />
+          </Box>
+        </Tooltip>
+      </Box>
+
+      <Typography
+        component="h3"
+        sx={(theme) => ({
+          fontSize: "0.875rem",
+          fontWeight: 500,
+          lineHeight: 1.4,
+          color: theme.palette.text.primary,
+          display: "-webkit-box",
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: "vertical",
+          overflow: "hidden",
+        })}
+      >
+        {ticket.titulo}
+      </Typography>
+
+      {etiqueta ? (
+        <Box sx={{ display: "flex" }}>
+          <TagChip nombre={etiqueta.nombre} color={etiqueta.color} />
+        </Box>
+      ) : (
+        ticket.categoria && (
+          <Box sx={{ display: "flex" }}>
+            <TagChip nombre={ticket.categoria} />
+          </Box>
+        )
+      )}
+
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, mt: 0.25 }}>
+        <Tooltip title={ticket.venceEtiqueta ?? "Sin vencimiento"}>
+          <Box
+            component="span"
+            sx={(theme) => ({
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 0.5,
+              height: 20,
+              px: "6px",
+              borderRadius: "5px",
+              backgroundColor: alpha(
+                vencido ? theme.palette.priority.urgente.main : theme.palette.text.primary,
+                vencido ? 0.12 : theme.palette.mode === "dark" ? 0.07 : 0.045,
+              ),
+              color: vencido ? theme.palette.priority.urgente.main : theme.palette.text.secondary,
+              fontSize: "0.6875rem",
+              lineHeight: 1,
+            })}
+          >
+            <EventRoundedIcon sx={{ fontSize: 12 }} />
+            {ticket.vence ? fechaCorta(ticket.vence) : "Sin fecha"}
+          </Box>
+        </Tooltip>
+
+        <Tooltip title={ticket.responsable ? ticket.responsable.nombre : "Sin responsable"}>
+          <Avatar
+            src={ticket.responsable?.avatar || undefined}
+            alt={ticket.responsable?.nombre ?? "Sin responsable"}
+            sx={(theme) => {
+              const tono = tonoAvatar(ticket.responsable?.id);
+
+              return {
+                width: 24,
+                height: 24,
+                fontSize: "0.625rem",
+                fontWeight: 600,
+                backgroundColor: theme.palette.soft[tono].bg,
+                color: theme.palette.soft[tono].fg,
+              };
+            }}
+          >
+            {ticket.responsable?.iniciales ?? "—"}
+          </Avatar>
+        </Tooltip>
+      </Box>
+    </Box>
+  );
+}
+
+export default memo(TicketCard);

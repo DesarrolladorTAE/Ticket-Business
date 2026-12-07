@@ -87,7 +87,7 @@ function IniciarSesion() {
     }
 
     if (["client", "cliente"].includes(rol)) {
-      navigate("/tickets/nuevo");
+      navigate("/mis-tickets");
       return;
     }
 

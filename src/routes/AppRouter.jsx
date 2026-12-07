@@ -1,4 +1,5 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
+
 import { useAuth } from "../auth/context/AuthContext";
 
 import IniciarSesion from "../auth/pages/IniciarSesion";
@@ -8,41 +9,42 @@ import RestablecerContrasena from "../auth/pages/RestablecerContrasena";
 import VerificarCorreo from "../auth/pages/VerificarCorreo";
 import SeleccionarEmpresa from "../auth/pages/SeleccionarEmpresa";
 
-import Dashboard from "../modules/tickets/pages/Dashboard";
-
-import TicketDetalle from "../modules/tickets/pages/TicketDetalle";
-import MisTickets from "../modules/tickets/pages/MisTickets";
-import TicketCompartido from "../modules/tickets/pages/TicketCompartido";
-
-import CrearAgente from "../modules/agents/pages/CrearAgente";
-import Agentes from "../modules/agents/pages/Agentes";
-import Clientes from "../modules/clients/pages/Clientes";
-
-import Sistemas from "../modules/tickets/pages/Sistemas";
-import Secciones from "../modules/tickets/pages/Secciones";
-import Etiquetas from "../modules/tickets/pages/Etiquetas";
 import TicketPublicoCrear from "../modules/tickets/pages/TicketPublicoCrear";
 import TicketPublicoHistorial from "../modules/tickets/pages/TicketPublicoHistorial";
-import ExternalApiLogs from "../modules/tickets/pages/ExternalApiLogs";
-import ExternalApiTokens from "../modules/tickets/pages/ExternalApiTokens";
-import ExternalApiDashboard from "../modules/tickets/pages/ExternalApiDashboard";
-import GeneralMetricsDashboard from "../modules/metrics/pages/GeneralMetricsDashboard";
-import MiPerfil from "../modules/profile/pages/MiPerfil";
-import MiEmpresa from "../modules/company/pages/MiEmpresa";
+import TicketCompartido from "../modules/tickets/pages/TicketCompartido";
 
-import GruposSoporte from "../modules/support-groups/pages/GruposSoporte";
-
-import RutaProtegida from "./Rutaprotegida";
-import AdminLayout from "../layouts/AdminLayout";
 import LandingPage from "../landing/pages/LandingPage";
 import ComoFuncionaPage from "../landing/pages/ComoFuncionaPage";
 import BeneficiosPage from "../landing/pages/BeneficiosPage";
 
-const normalizarRol = (rol) => {
-  return String(rol || "")
+import RutaProtegida from "./Rutaprotegida";
+import { TemaOperativo } from "../operacion/shell/TemaOperativo";
+import OperationShell from "../operacion/shell/OperationShell";
+
+import TableroPage from "../operacion/pages/TableroPage";
+import MisTicketsPage from "../operacion/pages/MisTicketsPage";
+import TicketDetallePage from "../operacion/pages/TicketDetallePage";
+import MetricasPage from "../operacion/pages/MetricasPage";
+import ClientesPage from "../operacion/pages/ClientesPage";
+import AgentesPage from "../operacion/pages/AgentesPage";
+import NuevoAgentePage from "../operacion/pages/NuevoAgentePage";
+import GruposSoportePage from "../operacion/pages/GruposSoportePage";
+import EtiquetasPage from "../operacion/pages/EtiquetasPage";
+import SistemasPage from "../operacion/pages/SistemasPage";
+import SeccionesPage from "../operacion/pages/SeccionesPage";
+import MiEmpresaPage from "../operacion/pages/MiEmpresaPage";
+import MiPerfilPage from "../operacion/pages/MiPerfilPage";
+import ApiExternaPage from "../operacion/pages/ApiExternaPage";
+
+const normalizarRol = (rol) =>
+  String(rol || "")
     .trim()
     .toLowerCase();
-};
+
+const ROLES_OPERACION = ["Administrador", "admin", "Agente", "agent", "Supervisor", "supervisor"];
+const ROLES_GESTION = ["Administrador", "admin", "Supervisor", "supervisor"];
+const ROLES_TODOS = [...ROLES_OPERACION, "Cliente", "client"];
+const ROLES_ADMIN = ["Administrador", "admin"];
 
 function RutaPorRol({ roles, children }) {
   const { user, loading } = useAuth();
@@ -56,24 +58,14 @@ function RutaPorRol({ roles, children }) {
   }
 
   /*
-   * El rol de la empresa actual tiene prioridad.
-   *
-   * Esto es importante porque un usuario puede tener roles generales,
-   * pero dentro de la empresa actual debe respetarse company_role.
+   * El rol de la empresa actual tiene prioridad sobre los roles globales:
+   * un usuario puede ser Administrador en una empresa y Cliente en otra.
    */
   const companyRole = normalizarRol(user?.company_role || user?.role);
-
-  const rolesGlobales = Array.isArray(user?.roles)
-    ? user.roles.map((rol) => normalizarRol(rol))
-    : [];
-
+  const rolesGlobales = Array.isArray(user?.roles) ? user.roles.map((rol) => normalizarRol(rol)) : [];
   const userRoles = companyRole ? [companyRole] : rolesGlobales;
-
   const rolesPermitidos = roles.map((rol) => normalizarRol(rol));
-
-  const permitido = rolesPermitidos.some((rolPermitido) =>
-    userRoles.includes(rolPermitido),
-  );
+  const permitido = rolesPermitidos.some((rolPermitido) => userRoles.includes(rolPermitido));
 
   if (!permitido) {
     return <Navigate to="/mis-tickets" replace />;
@@ -85,38 +77,20 @@ function RutaPorRol({ roles, children }) {
 function AppRouter() {
   return (
     <Routes>
-      {/* PUBLIC */}
+      {/* PÚBLICO */}
       <Route path="/beneficios" element={<BeneficiosPage />} />
       <Route path="/como-funciona" element={<ComoFuncionaPage />} />
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<IniciarSesion />} />
       <Route path="/registro" element={<Registro />} />
-
       <Route path="/olvide-contrasena" element={<OlvideContrasena />} />
-
-      <Route
-        path="/restablecer-contrasena"
-        element={<RestablecerContrasena />}
-      />
-
+      <Route path="/restablecer-contrasena" element={<RestablecerContrasena />} />
       <Route path="/verificar-correo" element={<VerificarCorreo />} />
 
-      <Route
-        path="/public/s/:systemId/:prefix"
-        element={<TicketPublicoCrear />}
-      />
+      <Route path="/public/s/:systemId/:prefix" element={<TicketPublicoCrear />} />
+      <Route path="/public/tickets/:trackingCode" element={<TicketPublicoHistorial />} />
+      <Route path="/public/shared-tickets/:trackingCode" element={<TicketCompartido />} />
 
-      <Route
-        path="/public/tickets/:trackingCode"
-        element={<TicketPublicoHistorial />}
-      />
-
-      <Route
-        path="/public/shared-tickets/:trackingCode"
-        element={<TicketCompartido />}
-      />
-
-      {/* SELECCIÓN DE EMPRESA AUTENTICADA */}
       <Route
         path="/seleccionar-empresa"
         element={
@@ -126,240 +100,156 @@ function AppRouter() {
         }
       />
 
-      {/* PROTEGIDO */}
+      {/* ÁREA OPERATIVA (mismas rutas del proyecto, nuevo sistema de diseño) */}
       <Route
         element={
           <RutaProtegida>
-            <AdminLayout />
+            <TemaOperativo>
+              <OperationShell />
+            </TemaOperativo>
           </RutaProtegida>
         }
       >
-        {/* DASHBOARD */}
         <Route
           path="/paneladministrador"
           element={
-            <RutaPorRol
-              roles={[
-                "Administrador",
-                "admin",
-                "Agente",
-                "agent",
-                "Supervisor",
-                "supervisor",
-              ]}
-            >
-              <Dashboard />
+            <RutaPorRol roles={ROLES_OPERACION}>
+              <TableroPage />
             </RutaPorRol>
           }
         />
 
-        {/* MÉTRICAS GENERALES */}
         <Route
           path="/metricas-generales"
           element={
-            <RutaPorRol
-              roles={[
-                "Administrador",
-                "admin",
-                "Supervisor",
-                "supervisor",
-                "Agente",
-                "agent",
-                "Cliente",
-                "client",
-              ]}
-            >
-              <GeneralMetricsDashboard />
+            <RutaPorRol roles={ROLES_TODOS}>
+              <MetricasPage />
             </RutaPorRol>
           }
         />
 
-        {/* API EXTERNA - SOLO ADMINISTRADOR */}
-        <Route
-          path="/external-api"
-          element={
-            <RutaPorRol roles={["Administrador", "admin"]}>
-              <ExternalApiDashboard />
-            </RutaPorRol>
-          }
-        />
-
-        <Route
-          path="/external-api/logs"
-          element={
-            <RutaPorRol roles={["Administrador", "admin"]}>
-              <ExternalApiLogs />
-            </RutaPorRol>
-          }
-        />
-
-        <Route
-          path="/external-api/tokens"
-          element={
-            <RutaPorRol roles={["Administrador", "admin"]}>
-              <ExternalApiTokens />
-            </RutaPorRol>
-          }
-        />
-
-        {/* MIS TICKETS */}
         <Route
           path="/mis-tickets"
           element={
-            <RutaPorRol
-              roles={[
-                "Administrador",
-                "admin",
-                "Agente",
-                "agent",
-                "Supervisor",
-                "supervisor",
-                "Cliente",
-                "client",
-              ]}
-            >
-              <MisTickets />
+            <RutaPorRol roles={ROLES_TODOS}>
+              <MisTicketsPage />
             </RutaPorRol>
           }
         />
 
-        {/* ETIQUETAS - ADMINISTRADOR Y SUPERVISOR */}
-        <Route
-          path="/etiquetas"
-          element={
-            <RutaPorRol
-              roles={["Administrador", "admin", "Supervisor", "supervisor"]}
-            >
-              <Etiquetas />
-            </RutaPorRol>
-          }
-        />
-
-        {/* MI EMPRESA - SOLO ADMINISTRADOR */}
-        <Route
-          path="/mi-empresa"
-          element={
-            <RutaPorRol roles={["Administrador", "admin"]}>
-              <MiEmpresa />
-            </RutaPorRol>
-          }
-        />
-
-        {/* MI PERFIL */}
-        <Route
-          path="/mi-perfil"
-          element={
-            <RutaPorRol
-              roles={[
-                "Administrador",
-                "admin",
-                "Agente",
-                "agent",
-                "Supervisor",
-                "supervisor",
-              ]}
-            >
-              <MiPerfil />
-            </RutaPorRol>
-          }
-        />
-
-        {/* DETALLE TICKET */}
         <Route
           path="/tickets/:id"
           element={
-            <RutaPorRol
-              roles={[
-                "Administrador",
-                "admin",
-                "Agente",
-                "agent",
-                "Supervisor",
-                "supervisor",
-                "Cliente",
-                "client",
-              ]}
-            >
-              <TicketDetalle />
+            <RutaPorRol roles={ROLES_TODOS}>
+              <TicketDetallePage />
             </RutaPorRol>
           }
         />
 
-        {/* AGENTES - LISTADO */}
-        <Route
-          path="/agentes"
-          element={
-            <RutaPorRol
-              roles={["Administrador", "admin", "Supervisor", "supervisor"]}
-            >
-              <Agentes />
-            </RutaPorRol>
-          }
-        />
+        <Route path="/tickets/nuevo" element={<Navigate to="/mis-tickets" replace />} />
 
-        {/* AGENTES - CREAR */}
-        <Route
-          path="/agents/nuevo"
-          element={
-            <RutaPorRol
-              roles={["Administrador", "admin", "Supervisor", "supervisor"]}
-            >
-              <CrearAgente />
-            </RutaPorRol>
-          }
-        />
-
-        {/* CLIENTES */}
         <Route
           path="/clientes"
           element={
-            <RutaPorRol
-              roles={[
-                "Administrador",
-                "admin",
-                "Supervisor",
-                "supervisor",
-                "Agente",
-                "agent",
-              ]}
-            >
-              <Clientes />
+            <RutaPorRol roles={ROLES_OPERACION}>
+              <ClientesPage />
             </RutaPorRol>
           }
         />
 
-        {/* SISTEMAS - ADMINISTRADOR Y SUPERVISOR */}
         <Route
-          path="/sistemas"
+          path="/agentes"
           element={
-            <RutaPorRol
-              roles={["Administrador", "admin", "Supervisor", "supervisor"]}
-            >
-              <Sistemas />
+            <RutaPorRol roles={ROLES_GESTION}>
+              <AgentesPage />
             </RutaPorRol>
           }
         />
 
-        {/* SECCIONES - ADMINISTRADOR Y SUPERVISOR */}
         <Route
-          path="/secciones"
+          path="/agents/nuevo"
           element={
-            <RutaPorRol
-              roles={["Administrador", "admin", "Supervisor", "supervisor"]}
-            >
-              <Secciones />
+            <RutaPorRol roles={ROLES_GESTION}>
+              <NuevoAgentePage />
             </RutaPorRol>
           }
         />
 
-        {/* GRUPOS SOPORTE - ADMINISTRADOR Y SUPERVISOR */}
         <Route
           path="/grupos-soporte"
           element={
-            <RutaPorRol
-              roles={["Administrador", "admin", "Supervisor", "supervisor"]}
-            >
-              <GruposSoporte />
+            <RutaPorRol roles={ROLES_GESTION}>
+              <GruposSoportePage />
+            </RutaPorRol>
+          }
+        />
+
+        <Route
+          path="/etiquetas"
+          element={
+            <RutaPorRol roles={ROLES_GESTION}>
+              <EtiquetasPage />
+            </RutaPorRol>
+          }
+        />
+
+        <Route
+          path="/sistemas"
+          element={
+            <RutaPorRol roles={ROLES_GESTION}>
+              <SistemasPage />
+            </RutaPorRol>
+          }
+        />
+
+        <Route
+          path="/secciones"
+          element={
+            <RutaPorRol roles={ROLES_GESTION}>
+              <SeccionesPage />
+            </RutaPorRol>
+          }
+        />
+
+        <Route
+          path="/mi-empresa"
+          element={
+            <RutaPorRol roles={ROLES_ADMIN}>
+              <MiEmpresaPage />
+            </RutaPorRol>
+          }
+        />
+
+        <Route
+          path="/mi-perfil"
+          element={
+            <RutaPorRol roles={ROLES_OPERACION}>
+              <MiPerfilPage />
+            </RutaPorRol>
+          }
+        />
+
+        <Route
+          path="/external-api"
+          element={
+            <RutaPorRol roles={ROLES_ADMIN}>
+              <ApiExternaPage />
+            </RutaPorRol>
+          }
+        />
+        <Route
+          path="/external-api/tokens"
+          element={
+            <RutaPorRol roles={ROLES_ADMIN}>
+              <ApiExternaPage />
+            </RutaPorRol>
+          }
+        />
+        <Route
+          path="/external-api/logs"
+          element={
+            <RutaPorRol roles={ROLES_ADMIN}>
+              <ApiExternaPage />
             </RutaPorRol>
           }
         />
