@@ -4,7 +4,6 @@ import {
   Button,
   FormControlLabel,
   IconButton,
-  MenuItem,
   Stack,
   Switch,
   TextField,
@@ -33,6 +32,7 @@ import {
   PaginationBar,
   Panel,
   SearchField,
+  SelectBuscable,
   StatusPill,
 } from "../ui/kit";
 
@@ -375,21 +375,15 @@ export default function SeccionesPage() {
           inputProps={{ maxLength: 120 }}
         />
 
-        <TextField
-          select
-          label="Categoría"
-          size="small"
-          value={formulario.system_id}
-          onChange={(evento) => setFormulario((previo) => ({ ...previo, system_id: evento.target.value }))}
+        <SelectBuscable
+          etiqueta="Categoría"
+          opciones={sistemas}
+          valor={formulario.system_id}
+          onChange={(valor) => setFormulario((previo) => ({ ...previo, system_id: valor }))}
           helperText={sistemas.length === 0 ? "No hay categorías disponibles." : undefined}
           disabled={sistemas.length === 0}
-        >
-          {sistemas.map((sistema) => (
-            <MenuItem key={sistema.id} value={sistema.id}>
-              {sistema.nombre}
-            </MenuItem>
-          ))}
-        </TextField>
+          placeholder="Buscar categoría…"
+        />
 
         <FormControlLabel
           control={

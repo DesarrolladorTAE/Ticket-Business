@@ -31,6 +31,7 @@ import {
   PaginationBar,
   Panel,
   SearchField,
+  SelectBuscable,
   StatCard,
   StatusPill,
   TagChip,
@@ -260,23 +261,19 @@ function DialogoNuevoToken({ onCerrar, onCreado }) {
     >
       {!tokenGenerado && (
         <>
-          <TextField
-            select
-            fullWidth
-            size="small"
-            label="Sistema"
-            name="system_id"
-            value={formulario.system_id}
-            onChange={cambiar}
+          <SelectBuscable
+            etiqueta="Sistema"
+            opciones={opciones.map((sistema) => ({
+              id: sistema.id,
+              nombre: sistema.nombre ?? sistema.name ?? `Sistema ${sistema.id}`,
+            }))}
+            valor={formulario.system_id}
+            onChange={(valor) => setFormulario((previo) => ({ ...previo, system_id: valor }))}
             disabled={guardando || cargandoSistemas}
             helperText={cargandoSistemas ? "Cargando sistemas…" : undefined}
-          >
-            {opciones.map((sistema) => (
-              <MenuItem key={sistema.id} value={sistema.id}>
-                {sistema.nombre ?? sistema.name ?? `Sistema ${sistema.id}`}
-              </MenuItem>
-            ))}
-          </TextField>
+            placeholder="Buscar sistema…"
+            sx={{ width: "100%" }}
+          />
 
           <TextField
             fullWidth

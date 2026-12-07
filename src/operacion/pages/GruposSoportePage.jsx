@@ -9,7 +9,6 @@ import {
   DialogContent,
   Divider,
   IconButton,
-  MenuItem,
   Stack,
   TextField,
   Tooltip,
@@ -43,6 +42,7 @@ import {
   PaginationBar,
   Panel,
   SearchField,
+  SelectBuscable,
   StatusPill,
   TagChip,
   tonoAvatar,
@@ -721,28 +721,21 @@ export default function GruposSoportePage() {
           <Divider />
 
           <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
-            <TextField
-              select
-              size="small"
-              label="Agregar agente"
-              value={seleccion}
-              onChange={(evento) => setSeleccion(evento.target.value)}
+            <SelectBuscable
+              etiqueta="Agregar agente"
+              opciones={disponibles.map((candidato) => ({
+                id: String(candidato.id),
+                nombre: persona(candidato)?.nombre ?? "Agente",
+              }))}
+              valor={seleccion}
+              onChange={setSeleccion}
               disabled={agregando || disponibles.length === 0}
               helperText={
                 disponibles.length === 0 ? "Todos los agentes disponibles ya están en el grupo." : undefined
               }
+              placeholder="Buscar agente…"
               sx={{ flex: 1, minWidth: 0 }}
-            >
-              {disponibles.map((candidato) => {
-                const datosAgente = persona(candidato);
-
-                return (
-                  <MenuItem key={candidato.id} value={String(candidato.id)}>
-                    {datosAgente?.nombre ?? "Agente"}
-                  </MenuItem>
-                );
-              })}
-            </TextField>
+            />
             <Button
               variant="outlined"
               onClick={agregarMiembro}

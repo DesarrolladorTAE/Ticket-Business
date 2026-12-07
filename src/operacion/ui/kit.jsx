@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import {
+  Autocomplete,
   Avatar,
   Box,
   Button,
@@ -403,6 +404,103 @@ export function SearchField({ valor, onChange, placeholder = "Buscar", ancho = 2
         },
       }}
       sx={{ width: ancho }}
+    />
+  );
+}
+
+/* --------------------------- Select con búsqueda --------------------------- */
+
+const normalizarBusqueda = (valor) =>
+  String(valor ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+const OPCION_VACIA = { __vacia: true };
+
+/**
+ * Select con búsqueda para catálogos largos (clientes, categorías, agentes).
+ * Conserva el aspecto del resto de los campos y filtra sin distinguir acentos.
+ */
+export function SelectBuscable({
+  etiqueta,
+  opciones = [],
+  valor,
+  onChange,
+  obtenerEtiqueta = (opcion) => opcion?.nombre ?? "",
+  obtenerValor = (opcion) => opcion?.id,
+  permitirVacio = false,
+  textoVacio = "Sin asignar",
+  placeholder = "Buscar…",
+  disabled = false,
+  error = false,
+  helperText,
+  autoFocus = false,
+  fullWidth = true,
+  sx,
+}) {
+  const etiquetaDe = (opcion) => (opcion?.__vacia ? textoVacio : obtenerEtiqueta(opcion));
+  const valorDe = (opcion) => (opcion?.__vacia ? "" : obtenerValor(opcion));
+
+  const lista = permitirVacio ? [OPCION_VACIA, ...opciones] : opciones;
+
+  const seleccionada =
+    lista.find((opcion) => String(valorDe(opcion)) === String(valor ?? "")) ?? null;
+
+  const filtrar = (base, { inputValue }) => {
+    const terminos = normalizarBusqueda(inputValue).split(/\s+/).filter(Boolean);
+    const candidatos = base.filter((opcion) => !opcion?.__vacia);
+
+    const coincidencias = terminos.length
+      ? candidatos.filter((opcion) => {
+          const texto = normalizarBusqueda(etiquetaDe(opcion));
+
+          return terminos.every((termino) => texto.includes(termino));
+        })
+      : candidatos;
+
+    return permitirVacio ? [OPCION_VACIA, ...coincidencias] : coincidencias;
+  };
+
+  return (
+    <Autocomplete
+      options={lista}
+      value={seleccionada}
+      onChange={(evento, nueva) => onChange(nueva ? valorDe(nueva) : "")}
+      getOptionLabel={etiquetaDe}
+      isOptionEqualToValue={(opcion, seleccion) => String(valorDe(opcion)) === String(valorDe(seleccion))}
+      filterOptions={filtrar}
+      disabled={disabled}
+      fullWidth={fullWidth}
+      openOnFocus
+      autoHighlight
+      disableClearable={!permitirVacio}
+      noOptionsText="Sin coincidencias"
+      sx={sx}
+      slotProps={{
+        paper: {
+          sx: (theme) => ({
+            mt: 0.5,
+            border: `1px solid ${theme.palette.divider}`,
+            borderRadius: 8,
+            boxShadow: "none",
+            "& .MuiAutocomplete-option": { minHeight: 32, fontSize: "0.8125rem" },
+          }),
+        },
+        listbox: { sx: { maxHeight: 280, py: 0.5 } },
+      }}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label={etiqueta}
+          size="small"
+          placeholder={seleccionada ? undefined : placeholder}
+          error={error}
+          helperText={helperText}
+          autoFocus={autoFocus}
+        />
+      )}
     />
   );
 }

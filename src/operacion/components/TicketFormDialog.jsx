@@ -22,7 +22,7 @@ import {
   listarSecciones,
 } from "../services/api";
 import { mensajeError } from "../hooks/useAsyncData";
-import { Aviso } from "../ui/kit";
+import { Aviso, SelectBuscable } from "../ui/kit";
 
 const enDosSemanas = () => {
   const fecha = new Date();
@@ -118,6 +118,15 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
       return { ...previo, [campo]: valor };
     });
   };
+
+  const asignar = (campo) => (valor) =>
+    setFormulario((previo) => {
+      if (campo === "system_id") {
+        return { ...previo, system_id: valor, category_id: "" };
+      }
+
+      return { ...previo, [campo]: valor };
+    });
 
   const alternarEtiqueta = (id) =>
     setFormulario((previo) => ({
@@ -217,29 +226,23 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
         />
 
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.75 }}>
-          <TextField select label="Categoría" size="small" value={formulario.system_id} onChange={actualizar("system_id")}>
-            {catalogos.sistemas.map((sistema) => (
-              <MenuItem key={sistema.id} value={sistema.id}>
-                {sistema.nombre}
-              </MenuItem>
-            ))}
-          </TextField>
+          <SelectBuscable
+            etiqueta="Categoría"
+            opciones={catalogos.sistemas}
+            valor={formulario.system_id}
+            onChange={asignar("system_id")}
+            placeholder="Buscar categoría…"
+          />
 
-          <TextField
-            select
-            label="Sección"
-            size="small"
-            value={formulario.category_id}
-            onChange={actualizar("category_id")}
+          <SelectBuscable
+            etiqueta="Sección"
+            opciones={seccionesDisponibles}
+            valor={formulario.category_id}
+            onChange={asignar("category_id")}
             disabled={seccionesDisponibles.length === 0}
             helperText={seccionesDisponibles.length === 0 ? "Esta categoría no tiene secciones" : undefined}
-          >
-            {seccionesDisponibles.map((seccion) => (
-              <MenuItem key={seccion.id} value={seccion.id}>
-                {seccion.nombre}
-              </MenuItem>
-            ))}
-          </TextField>
+            placeholder="Buscar sección…"
+          />
 
           <TextField
             select
@@ -265,21 +268,16 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
           />
 
           {catalogos.clientes.length > 0 && (
-            <TextField
-              select
-              label="Cliente"
-              size="small"
-              value={formulario.client_id}
-              onChange={actualizar("client_id")}
+            <SelectBuscable
+              etiqueta="Cliente"
+              opciones={catalogos.clientes}
+              valor={formulario.client_id}
+              onChange={asignar("client_id")}
+              permitirVacio
+              textoVacio="Sin cliente asociado"
+              placeholder="Buscar cliente…"
               sx={{ gridColumn: { sm: "1 / -1" } }}
-            >
-              <MenuItem value="">Sin cliente asociado</MenuItem>
-              {catalogos.clientes.map((cliente) => (
-                <MenuItem key={cliente.id} value={cliente.id}>
-                  {cliente.nombre}
-                </MenuItem>
-              ))}
-            </TextField>
+            />
           )}
         </Box>
 

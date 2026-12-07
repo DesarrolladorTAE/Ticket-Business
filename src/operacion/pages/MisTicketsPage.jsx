@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Box, Button, MenuItem, TextField, Typography } from "@mui/material";
+import { Box, Button, Chip, MenuItem, TextField, Tooltip, Typography } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 
@@ -45,10 +45,15 @@ export default function MisTicketsPage() {
   const [busqueda, setBusqueda] = useState("");
   const [estado, setEstado] = useState("");
   const [prioridad, setPrioridad] = useState("");
+  const [ocultarSinAsignar, setOcultarSinAsignar] = useState(false);
   const [pagina, setPagina] = useState(1);
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
 
   const tickets = useMemo(() => datos?.tickets ?? [], [datos]);
+  const sinAsignar = useMemo(
+    () => tickets.filter((ticket) => ticket.responsableId == null).length,
+    [tickets],
+  );
   const estados = datos?.estados ?? [];
   const prioridades = datos?.prioridades ?? [];
 
@@ -59,6 +64,7 @@ export default function MisTicketsPage() {
       .filter((ticket) => {
         if (estado && String(ticket.estadoId) !== String(estado)) return false;
         if (prioridad && String(ticket.prioridadId) !== String(prioridad)) return false;
+        if (ocultarSinAsignar && ticket.responsableId == null) return false;
         if (terminos.length === 0) return true;
 
         const indice = normalizar(
@@ -70,18 +76,19 @@ export default function MisTicketsPage() {
         return terminos.every((termino) => indice.includes(termino));
       })
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [tickets, busqueda, estado, prioridad]);
+  }, [tickets, busqueda, estado, prioridad, ocultarSinAsignar]);
 
   const paginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
   const paginaActual = Math.min(pagina, paginas);
   const visibles = filtrados.slice((paginaActual - 1) * POR_PAGINA, paginaActual * POR_PAGINA);
 
-  const hayFiltros = Boolean(busqueda || estado || prioridad);
+  const hayFiltros = Boolean(busqueda || estado || prioridad || ocultarSinAsignar);
 
   const limpiar = () => {
     setBusqueda("");
     setEstado("");
     setPrioridad("");
+    setOcultarSinAsignar(false);
     setPagina(1);
   };
 
@@ -210,6 +217,36 @@ export default function MisTicketsPage() {
             </MenuItem>
           ))}
         </TextField>
+
+        {sinAsignar > 0 && (
+          <Tooltip
+            title={
+              ocultarSinAsignar
+                ? "Mostrar los tickets sin responsable"
+                : "Ocultar los tickets sin responsable"
+            }
+          >
+            <Chip
+              size="small"
+              clickable
+              label={
+                ocultarSinAsignar
+                  ? `Sin asignar ocultos (${sinAsignar})`
+                  : `Sin asignar · ${sinAsignar}`
+              }
+              onClick={() => setOcultarSinAsignar((previo) => !previo)}
+              variant={ocultarSinAsignar ? "filled" : "outlined"}
+              sx={
+                ocultarSinAsignar
+                  ? (theme) => ({
+                      backgroundColor: theme.palette.action.selected,
+                      color: theme.palette.primary.main,
+                    })
+                  : undefined
+              }
+            />
+          </Tooltip>
+        )}
 
         {hayFiltros && (
           <Button size="small" variant="text" onClick={limpiar}>

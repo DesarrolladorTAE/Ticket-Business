@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { Box, Button, IconButton, Skeleton, Tooltip, Typography } from "@mui/material";
+import { Box, Button, Chip, IconButton, Skeleton, Tooltip, Typography } from "@mui/material";
 import { keyframes } from "@emotion/react";
 import { alpha } from "@mui/material/styles";
 
@@ -248,6 +248,7 @@ export default function TableroPage() {
 
   const [busqueda, setBusqueda] = useState("");
   const [responsable, setResponsable] = useState(null);
+  const [ocultarSinAsignar, setOcultarSinAsignar] = useState(false);
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
   const [overrides, setOverrides] = useState({});
   const [aviso, setAviso] = useState(null);
@@ -271,11 +272,17 @@ export default function TableroPage() {
     [base, overrides],
   );
 
+  const sinAsignar = useMemo(
+    () => tickets.filter((ticket) => ticket.responsableId == null).length,
+    [tickets],
+  );
+
   const filtrados = useMemo(() => {
     const terminos = normalizar(busqueda).split(/\s+/).filter(Boolean);
 
     return tickets.filter((ticket) => {
       if (responsable && ticket.responsableId !== responsable) return false;
+      if (ocultarSinAsignar && ticket.responsableId == null) return false;
       if (terminos.length === 0) return true;
 
       const indice = normalizar(
@@ -294,7 +301,7 @@ export default function TableroPage() {
 
       return terminos.every((termino) => indice.includes(termino));
     });
-  }, [tickets, busqueda, responsable]);
+  }, [tickets, busqueda, responsable, ocultarSinAsignar]);
 
   const porEstado = useMemo(() => {
     const mapa = new Map();
@@ -485,6 +492,36 @@ export default function TableroPage() {
             placeholder="Buscar folio, cliente o etiqueta"
             ancho={240}
           />
+
+          {esGestor && sinAsignar > 0 && (
+            <Tooltip
+              title={
+                ocultarSinAsignar
+                  ? "Mostrar los tickets sin responsable"
+                  : "Ocultar los tickets sin responsable"
+              }
+            >
+              <Chip
+                size="small"
+                clickable
+                label={
+                  ocultarSinAsignar
+                    ? `Sin asignar ocultos (${sinAsignar})`
+                    : `Sin asignar · ${sinAsignar}`
+                }
+                onClick={() => setOcultarSinAsignar((previo) => !previo)}
+                variant={ocultarSinAsignar ? "filled" : "outlined"}
+                sx={
+                  ocultarSinAsignar
+                    ? (theme) => ({
+                        backgroundColor: theme.palette.action.selected,
+                        color: theme.palette.primary.main,
+                      })
+                    : undefined
+                }
+              />
+            </Tooltip>
+          )}
 
           <Box sx={{ display: { xs: "none", md: "flex" }, alignItems: "center", gap: 0.75 }}>
             {agentes.map((agente) => {
