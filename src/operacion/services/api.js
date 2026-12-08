@@ -257,6 +257,12 @@ export const crearTokenApi = async (payload) => {
 export const cambiarEstadoToken = (id, activo) =>
   http.patch(`/external-api/tokens/${id}/${activo ? "activate" : "deactivate"}`);
 
+export const obtenerDocumentacionApi = async () => {
+  const respuesta = await http.get("/external-api/documentation");
+
+  return respuesta?.data ?? null;
+};
+
 const normalizarLogApi = (fila) => ({
   ...fila,
   endpoint: fila.endpoint ?? fila.path ?? fila.url ?? null,

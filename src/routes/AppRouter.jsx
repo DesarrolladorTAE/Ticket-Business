@@ -232,7 +232,15 @@ function AppRouter() {
         <Route
           path="/external-api"
           element={
-            <RutaPorRol roles={ROLES_ADMIN}>
+            <RutaPorRol roles={ROLES_OPERACION}>
+              <ApiExternaPage />
+            </RutaPorRol>
+          }
+        />
+        <Route
+          path="/external-api/documentacion"
+          element={
+            <RutaPorRol roles={ROLES_OPERACION}>
               <ApiExternaPage />
             </RutaPorRol>
           }
@@ -240,7 +248,7 @@ function AppRouter() {
         <Route
           path="/external-api/tokens"
           element={
-            <RutaPorRol roles={ROLES_ADMIN}>
+            <RutaPorRol roles={ROLES_OPERACION}>
               <ApiExternaPage />
             </RutaPorRol>
           }
@@ -248,7 +256,7 @@ function AppRouter() {
         <Route
           path="/external-api/logs"
           element={
-            <RutaPorRol roles={ROLES_ADMIN}>
+            <RutaPorRol roles={ROLES_OPERACION}>
               <ApiExternaPage />
             </RutaPorRol>
           }

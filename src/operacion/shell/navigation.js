@@ -104,7 +104,7 @@ export const GRUPOS_NAVEGACION = [
         etiqueta: "API externa",
         ruta: "/external-api",
         Icono: HubRoundedIcon,
-        roles: ["admin"],
+        roles: ["admin", "supervisor", "agent"],
       },
     ],
   },

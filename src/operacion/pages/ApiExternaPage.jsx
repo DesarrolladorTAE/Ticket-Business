@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Box,
   Button,
+  Chip,
+  CircularProgress,
   Divider,
   MenuItem,
   Tab,
@@ -12,20 +14,25 @@ import {
   useTheme,
 } from "@mui/material";
 import ContentCopyRoundedIcon from "@mui/icons-material/ContentCopyRounded";
+import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
+import KeyRoundedIcon from "@mui/icons-material/KeyRounded";
 
+import { useAuth } from "../../auth/context/AuthContext";
 import {
   cambiarEstadoToken,
   crearTokenApi,
   listarLogsApi,
   listarOpcionesSistemas,
   listarTokensApi,
+  obtenerDocumentacionApi,
   resumenLogsApi,
 } from "../services/api";
 import { useAsyncData } from "../hooks/useAsyncData";
 import {
   Aviso,
   DataTable,
+  EmptyState,
   FormDialog,
   PageHeader,
   PaginationBar,
@@ -38,39 +45,17 @@ import {
   fechaHora,
 } from "../ui/kit";
 
+/* ---------------------------------- Rutas ---------------------------------- */
+
 const RUTAS = {
-  resumen: "/external-api",
+  documentacion: "/external-api/documentacion",
   tokens: "/external-api/tokens",
   logs: "/external-api/logs",
 };
 
-const ENDPOINTS = [
-  {
-    metodo: "POST",
-    ruta: "/api/external/tickets",
-    descripcion: "Registra un ticket nuevo enviado por un sistema externo.",
-  },
-  {
-    metodo: "GET",
-    ruta: "/api/external/tickets/{folio}",
-    descripcion: "Consulta el detalle y estado de un ticket por su folio.",
-  },
-  {
-    metodo: "POST",
-    ruta: "/api/external/tickets/{folio}/comments",
-    descripcion: "Agrega un comentario a un ticket existente.",
-  },
-  {
-    metodo: "GET",
-    ruta: "/api/external/sections",
-    descripcion: "Devuelve las secciones disponibles para clasificar tickets.",
-  },
-  {
-    metodo: "GET",
-    ruta: "/api/external/customers/{externalCustomerId}/tickets",
-    descripcion: "Lista los tickets asociados a un cliente externo.",
-  },
-];
+const normalizarRol = (rol) => String(rol || "").trim().toLowerCase();
+
+const ROLES_GESTOR = ["admin", "administrador", "supervisor"];
 
 const valorTexto = (valor) => (valor === null || valor === undefined || valor === "" ? "—" : valor);
 
@@ -91,84 +76,259 @@ const filtrarVacios = (objeto) =>
     Object.entries(objeto).filter(([, valor]) => valor !== "" && valor !== null && valor !== undefined),
   );
 
-/* --------------------------------- Resumen --------------------------------- */
+async function copiarAlPortapapeles(texto) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(texto);
+    return;
+  }
 
-function PanelEndpoints() {
+  const area = document.createElement("textarea");
+  area.value = texto;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  document.execCommand("copy");
+  document.body.removeChild(area);
+}
+
+/* ------------------------------- Documentación ------------------------------ */
+
+function DatoCredencial({ etiqueta, valor, mono = false }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Typography variant="overline" sx={{ color: "text.disabled", lineHeight: 1.6 }}>
+        {etiqueta}
+      </Typography>
+      <Typography
+        sx={(theme) => ({
+          ...(mono ? theme.typography.mono : theme.typography.body2),
+          color: "text.primary",
+          wordBreak: "break-word",
+        })}
+      >
+        {valorTexto(valor)}
+      </Typography>
+    </Box>
+  );
+}
+
+function DocumentacionPanel({ esGestor }) {
+  const { datos, cargando, error, recargar } = useAsyncData(() => obtenerDocumentacionApi(), []);
+  const [aviso, setAviso] = useState(null);
+  const [copiando, setCopiando] = useState(false);
+
+  const markdown = datos?.markdown ?? "";
+  const token = datos?.token ?? null;
+
+  const metricas = useMemo(() => {
+    if (!markdown) return { lineas: 0, caracteres: 0 };
+
+    return {
+      lineas: markdown.split("\n").length,
+      caracteres: markdown.length,
+    };
+  }, [markdown]);
+
+  const copiar = async () => {
+    if (!markdown) return;
+
+    setCopiando(true);
+    setAviso(null);
+
+    try {
+      await copiarAlPortapapeles(markdown);
+      setAviso({ tono: "baja", texto: "Documentación copiada. Ya puedes pegarla en tu agente de IA." });
+    } catch {
+      setAviso({ tono: "urgente", texto: "No se pudo copiar automáticamente. Selecciona el texto y cópialo." });
+    } finally {
+      setCopiando(false);
+    }
+  };
+
+  const descargar = () => {
+    if (!markdown) return;
+
+    const nombre = datos?.filename ?? "api-externa.md";
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
+
+    enlace.href = url;
+    enlace.download = nombre;
+    document.body.appendChild(enlace);
+    enlace.click();
+    document.body.removeChild(enlace);
+    URL.revokeObjectURL(url);
+  };
+
+  if (cargando && !datos) {
+    return (
+      <Panel>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 4, justifyContent: "center" }}>
+          <CircularProgress size={20} />
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
+            Generando documentación con tus credenciales…
+          </Typography>
+        </Box>
+      </Panel>
+    );
+  }
+
+  if (error) {
+    return (
+      <Panel>
+        <Aviso>{error}</Aviso>
+        <Box sx={{ mt: 1.5 }}>
+          <Button size="small" variant="outlined" onClick={recargar}>
+            Reintentar
+          </Button>
+        </Box>
+      </Panel>
+    );
+  }
+
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
       <Panel>
-        <Typography variant="h5" sx={{ mb: 0.5 }}>
-          Autenticación
-        </Typography>
-        <Typography variant="body2" sx={{ color: "text.secondary" }}>
-          Todas las solicitudes requieren el encabezado{" "}
-          <Box
-            component="code"
-            sx={(theme) => ({ ...theme.typography.mono, color: "text.primary" })}
-          >
-            Authorization: Bearer &lt;token&gt;
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: { xs: "flex-start", md: "center" },
+            justifyContent: "space-between",
+            gap: 2,
+            flexDirection: { xs: "column", md: "row" },
+            mb: 2,
+          }}
+        >
+          <Box>
+            <Typography variant="h5">Credenciales de esta sesión</Typography>
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+              El documento se genera con tu usuario, tu rol y tu token. Compártelo solo con el sistema o agente que
+              vaya a consumir la API.
+            </Typography>
           </Box>
-          . Los tokens se generan y revocan desde la pestaña Tokens; el valor completo solo se
-          muestra una vez al crearlo.
-        </Typography>
-      </Panel>
 
-      <Panel sinPadding>
-        <Box sx={{ px: 2, py: 1.5 }}>
-          <Typography variant="h5">Endpoints disponibles</Typography>
-          <Typography variant="caption" sx={{ color: "text.secondary" }}>
-            Rutas relativas al dominio de la API. Las respuestas usan JSON.
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+            <Chip
+              size="small"
+              label={esGestor ? "Alcance: empresa" : "Alcance: agente"}
+              color={esGestor ? "primary" : "default"}
+              variant="outlined"
+            />
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<RefreshRoundedIcon sx={{ fontSize: 16 }} />}
+              onClick={recargar}
+              disabled={cargando}
+            >
+              Actualizar
+            </Button>
+          </Box>
+        </Box>
+
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))" },
+            gap: 1.75,
+          }}
+        >
+          <DatoCredencial etiqueta="Empresa" valor={datos?.company_name} />
+          <DatoCredencial etiqueta="Sistema" valor={token?.system_name} />
+          <DatoCredencial etiqueta="Token" valor={token?.name} />
+          <DatoCredencial etiqueta="Prefijo" valor={token?.prefix} mono />
+          <DatoCredencial
+            etiqueta="Estado"
+            valor={token ? (token.active ? "Activo" : "Inactivo o expirado") : "Sin token"}
+          />
+          <DatoCredencial
+            etiqueta="Último uso"
+            valor={token?.last_used_at ? fechaHora(token.last_used_at) : "Nunca"}
+          />
+          <DatoCredencial etiqueta="URL base" valor={datos?.api_base} mono />
+        </Box>
+
+        {!token && (
+          <Box sx={{ mt: 2 }}>
+            <Aviso tono="alta">
+              Todavía no tienes un token personal. Ve a la pestaña Tokens y genera uno para poder consumir la API.
+            </Aviso>
+          </Box>
+        )}
+
+        <Divider sx={{ my: 2 }} />
+
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+          <Button
+            size="small"
+            variant="contained"
+            startIcon={<ContentCopyRoundedIcon sx={{ fontSize: 16 }} />}
+            onClick={copiar}
+            disabled={!markdown || copiando}
+          >
+            {copiando ? "Copiando…" : "Copiar documentación"}
+          </Button>
+
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<DownloadRoundedIcon sx={{ fontSize: 16 }} />}
+            onClick={descargar}
+            disabled={!markdown}
+          >
+            Descargar .md
+          </Button>
+
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>
+            {metricas.lineas} líneas · {metricas.caracteres} caracteres
           </Typography>
         </Box>
 
-        <Divider />
-
-        {ENDPOINTS.map((endpoint, indice) => (
-          <Box key={`${endpoint.metodo}-${endpoint.ruta}`}>
-            <Box
-              sx={{
-                display: "grid",
-                gridTemplateColumns: { xs: "1fr", sm: "74px minmax(0, 1.4fr) minmax(0, 1fr)" },
-                gap: { xs: 0.75, sm: 2 },
-                alignItems: "start",
-                px: 2,
-                py: 1.5,
-              }}
-            >
-              <TagChip nombre={endpoint.metodo} />
-              <Typography
-                sx={(theme) => ({
-                  ...theme.typography.mono,
-                  color: "text.primary",
-                  wordBreak: "break-word",
-                })}
-              >
-                {endpoint.ruta}
-              </Typography>
-              <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                {endpoint.descripcion}
-              </Typography>
-            </Box>
-
-            {indice < ENDPOINTS.length - 1 && <Divider />}
+        {aviso && (
+          <Box sx={{ mt: 1.5 }}>
+            <Aviso tono={aviso.tono}>{aviso.texto}</Aviso>
           </Box>
-        ))}
+        )}
       </Panel>
 
       <Panel>
-        <Typography variant="h5" sx={{ mb: 1 }}>
-          Alcance
-        </Typography>
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
-          <Typography variant="body2" sx={{ color: "text.secondary" }}>
-            La API externa permite crear tickets, consultarlos, comentarlos y listar secciones y
-            tickets por cliente. No expone operaciones de administración internas.
-          </Typography>
-          <Typography variant="caption" sx={{ color: "text.disabled" }}>
-            Esta pantalla es únicamente informativa; las pruebas se realizan desde el sistema
-            consumidor.
-          </Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
+          <KeyRoundedIcon sx={{ fontSize: 18, color: "text.secondary" }} />
+          <Typography variant="h5">Documentación para el agente de IA</Typography>
         </Box>
+
+        <Typography variant="body2" sx={{ color: "text.secondary", mb: 1.5 }}>
+          Copia el bloque completo y pégalo en tu agente. Incluye autenticación, alcance por rol, endpoints,
+          ejemplos y reglas de negocio. El valor del token no se incluye: se muestra una sola vez al generarlo.
+        </Typography>
+
+        {markdown ? (
+          <Box
+            component="pre"
+            sx={(theme) => ({
+              ...theme.typography.mono,
+              fontSize: "0.78rem",
+              lineHeight: 1.65,
+              m: 0,
+              p: 2,
+              maxHeight: "58vh",
+              overflow: "auto",
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-word",
+              backgroundColor: "action.hover",
+              borderRadius: 1.5,
+              border: `1px solid ${theme.palette.divider}`,
+              color: "text.primary",
+            })}
+          >
+            {markdown}
+          </Box>
+        ) : (
+          <EmptyState titulo="Sin documentación" descripcion="No fue posible generar el documento para tu usuario." />
+        )}
       </Panel>
     </Box>
   );
@@ -176,13 +336,10 @@ function PanelEndpoints() {
 
 /* ---------------------------------- Tokens ---------------------------------- */
 
-function DialogoNuevoToken({ onCerrar, onCreado }) {
-  const { datos: sistemas, cargando: cargandoSistemas } = useAsyncData(
-    () => listarOpcionesSistemas(),
-    [],
-  );
+function DialogoNuevoToken({ onCerrar, onCreado, esGestor }) {
+  const { datos: sistemas, cargando: cargandoSistemas } = useAsyncData(() => listarOpcionesSistemas(), []);
 
-  const [formulario, setFormulario] = useState({ system_id: "", name: "", expires_at: "" });
+  const [formulario, setFormulario] = useState({ system_id: "", name: "", expires_at: "", personal: !esGestor });
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
   const [tokenGenerado, setTokenGenerado] = useState(null);
@@ -210,6 +367,7 @@ function DialogoNuevoToken({ onCerrar, onCreado }) {
       const respuesta = await crearTokenApi({
         system_id: formulario.system_id,
         name: formulario.name.trim(),
+        personal: esGestor ? Boolean(formulario.personal) : true,
         ...(formulario.expires_at ? { expires_at: formulario.expires_at } : {}),
       });
 
@@ -232,11 +390,7 @@ function DialogoNuevoToken({ onCerrar, onCreado }) {
     if (!tokenGenerado) return;
 
     try {
-      if (!navigator.clipboard?.writeText) {
-        throw new Error("Portapapeles no disponible.");
-      }
-
-      await navigator.clipboard.writeText(tokenGenerado);
+      await copiarAlPortapapeles(tokenGenerado);
       setCopiado(true);
     } catch {
       setError("No se pudo copiar automáticamente. Copia el token manualmente.");
@@ -250,7 +404,9 @@ function DialogoNuevoToken({ onCerrar, onCreado }) {
       descripcion={
         tokenGenerado
           ? "Guarda el token ahora: no volverá a mostrarse completo."
-          : "El valor completo se mostrará una sola vez al crearlo."
+          : esGestor
+            ? "Token de integración (sistema) o token personal con alcance de tablero."
+            : "Se generará un token personal: verás solo tus tickets y los de tu grupo."
       }
       onCerrar={onCerrar}
       onGuardar={tokenGenerado ? onCerrar : crear}
@@ -298,6 +454,28 @@ function DialogoNuevoToken({ onCerrar, onCreado }) {
             disabled={guardando}
             slotProps={{ inputLabel: { shrink: true } }}
           />
+
+          {esGestor && (
+            <TextField
+              select
+              fullWidth
+              size="small"
+              label="Tipo de token"
+              value={formulario.personal ? "personal" : "sistema"}
+              onChange={(evento) =>
+                setFormulario((previo) => ({ ...previo, personal: evento.target.value === "personal" }))
+              }
+              disabled={guardando}
+              helperText={
+                formulario.personal
+                  ? "Personal: replica tu tablero (recomendado para agentes de IA)."
+                  : "Sistema: integración de cliente final, sin alcance de tablero."
+              }
+            >
+              <MenuItem value="sistema">Sistema (cliente final)</MenuItem>
+              <MenuItem value="personal">Personal (tablero)</MenuItem>
+            </TextField>
+          )}
         </>
       )}
 
@@ -338,7 +516,7 @@ function DialogoNuevoToken({ onCerrar, onCreado }) {
   );
 }
 
-function TokensPanel() {
+function TokensPanel({ esGestor }) {
   const theme = useTheme();
   const [pagina, setPagina] = useState(1);
   const [busqueda, setBusqueda] = useState("");
@@ -382,9 +560,7 @@ function TokensPanel() {
       etiqueta: "Nombre",
       render: (fila) => (
         <Box sx={{ minWidth: 0 }}>
-          <Typography sx={{ fontSize: "0.8125rem", fontWeight: 500 }}>
-            {valorTexto(fila.name)}
-          </Typography>
+          <Typography sx={{ fontSize: "0.8125rem", fontWeight: 500 }}>{valorTexto(fila.name)}</Typography>
           {fila.token_prefix && (
             <Typography variant="caption" sx={(theme) => ({ ...theme.typography.mono, color: "text.secondary" })}>
               {fila.token_prefix}
@@ -394,9 +570,34 @@ function TokensPanel() {
       ),
     },
     {
+      clave: "scope",
+      etiqueta: "Tipo",
+      ancho: 110,
+      render: (fila) => (
+        <TagChip
+          nombre={fila.user_id || fila.scope === "personal" ? "Personal" : "Sistema"}
+          color={fila.user_id || fila.scope === "personal" ? theme.palette.primary.main : undefined}
+        />
+      ),
+    },
+    ...(esGestor
+      ? [
+          {
+            clave: "owner_name",
+            etiqueta: "Propietario",
+            ancho: 160,
+            render: (fila) => (
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                {fila.owner_name ?? "Integración de sistema"}
+              </Typography>
+            ),
+          },
+        ]
+      : []),
+    {
       clave: "system_name",
       etiqueta: "Sistema",
-      ancho: 170,
+      ancho: 160,
       render: (fila) => (
         <Typography variant="body2" sx={{ color: "text.secondary" }}>
           {valorTexto(fila.system_name ?? fila.system?.nombre)}
@@ -416,7 +617,11 @@ function TokensPanel() {
           return <StatusPill nombre="Inactivo" color={theme.palette.text.disabled} compacto />;
         }
 
-        return <Typography variant="caption" sx={{ color: "text.disabled" }}>—</Typography>;
+        return (
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>
+            —
+          </Typography>
+        );
       },
     },
     {
@@ -459,6 +664,14 @@ function TokensPanel() {
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      <Panel sx={{ p: 1.75 }}>
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>
+          {esGestor
+            ? "Como administrador puedes generar tokens de sistema (integración de cliente final) o tokens personales con el alcance de tu tablero."
+            : "Tu token es personal: la API te devolverá solo tus tickets y los de tus grupos de soporte."}
+        </Typography>
+      </Panel>
+
       <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
         <SearchField
           valor={busqueda}
@@ -525,7 +738,7 @@ function TokensPanel() {
           cargando={cargando && filas.length === 0}
           vacio={q ? "Ningún token coincide con la búsqueda" : "Todavía no hay tokens"}
           descripcionVacio={
-            q ? "Ajusta la búsqueda o límpiala." : "Genera el primer token para integrar un sistema."
+            q ? "Ajusta la búsqueda o límpiala." : "Genera el primer token para integrar un sistema o agente."
           }
           footer={
             !cargando && filas.length > 0 ? (
@@ -540,12 +753,7 @@ function TokensPanel() {
         />
       </Panel>
 
-      {dialogo && (
-        <DialogoNuevoToken
-          onCerrar={() => setDialogo(false)}
-          onCreado={recargar}
-        />
-      )}
+      {dialogo && <DialogoNuevoToken esGestor={esGestor} onCerrar={() => setDialogo(false)} onCreado={recargar} />}
     </Box>
   );
 }
@@ -560,7 +768,10 @@ function LogsPanel() {
   const [hasta, setHasta] = useState("");
 
   const { datos, cargando, error, recargar } = useAsyncData(
-    () => listarLogsApi(filtrarVacios({ page: pagina, per_page: 20, status: estado, date_from: desde, date_to: hasta })),
+    () =>
+      listarLogsApi(
+        filtrarVacios({ page: pagina, per_page: 20, status: estado, date_from: desde, date_to: hasta }),
+      ),
     [pagina, estado, desde, hasta],
   );
 
@@ -635,11 +846,7 @@ function LogsPanel() {
             —
           </Typography>
         ) : (
-          <StatusPill
-            nombre={String(fila.status_code)}
-            color={colorEstado(fila.status_code)}
-            compacto
-          />
+          <StatusPill nombre={String(fila.status_code)} color={colorEstado(fila.status_code)} compacto />
         ),
     },
     {
@@ -667,9 +874,7 @@ function LogsPanel() {
       alinear: "right",
       render: (fila) => (
         <Typography variant="caption" sx={{ color: "text.secondary" }}>
-          {fila.duration_ms === null || fila.duration_ms === undefined
-            ? "—"
-            : `${fila.duration_ms} ms`}
+          {fila.duration_ms === null || fila.duration_ms === undefined ? "—" : `${fila.duration_ms} ms`}
         </Typography>
       ),
     });
@@ -687,7 +892,12 @@ function LogsPanel() {
         <StatCard etiqueta="Solicitudes" valor={mostrarMetrica(metricas?.total)} detalle="en el rango" />
         <StatCard etiqueta="Correctas" valor={mostrarMetrica(metricas?.success)} detalle="2xx" tono="baja" />
         <StatCard etiqueta="Errores 4xx" valor={mostrarMetrica(metricas?.errors_4xx)} detalle="cliente" tono="alta" />
-        <StatCard etiqueta="Errores 5xx" valor={mostrarMetrica(metricas?.errors_5xx)} detalle="servidor" tono="urgente" />
+        <StatCard
+          etiqueta="Errores 5xx"
+          valor={mostrarMetrica(metricas?.errors_5xx)}
+          detalle="servidor"
+          tono="urgente"
+        />
         <StatCard etiqueta="Rate limit" valor={mostrarMetrica(metricas?.rate_limited)} detalle="429" />
       </Box>
 
@@ -796,23 +1006,27 @@ function LogsPanel() {
 
 /* ---------------------------------- Página --------------------------------- */
 
-/** Consola de la API externa: resumen, tokens y logs en una sola ruta con tabs. */
+/**
+ * API externa: documentación por rol, credenciales y bitácora.
+ * Un agente ve la documentación y sus propios tokens; el administrador
+ * y el supervisor además ven logs y todos los tokens de la empresa.
+ */
 export default function ApiExternaPage() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
-  const vista = pathname.includes("/tokens")
-    ? "tokens"
-    : pathname.includes("/logs")
-      ? "logs"
-      : "resumen";
+  const rol = normalizarRol(user?.company_role || user?.role);
+  const esGestor = ROLES_GESTOR.includes(rol);
+
+  const vista = pathname.includes("/tokens") ? "tokens" : pathname.includes("/logs") ? "logs" : "documentacion";
 
   const descripcion =
     vista === "tokens"
-      ? "Tokens Bearer con los que los sistemas externos consumen la API."
+      ? "Tokens personales y de sistema que consumen la API."
       : vista === "logs"
         ? "Consumos registrados de la API externa."
-        : "Documentación y alcance de la API para sistemas externos.";
+        : "Documentación en Markdown, adaptada a tu rol y a tus credenciales.";
 
   return (
     <Box sx={{ height: "100%", overflowY: "auto", px: 3, py: 2.5 }}>
@@ -823,14 +1037,14 @@ export default function ApiExternaPage() {
         onChange={(_, valor) => navigate(RUTAS[valor])}
         sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}
       >
-        <Tab value="resumen" label="Resumen" />
+        <Tab value="documentacion" label="Documentación" />
         <Tab value="tokens" label="Tokens" />
-        <Tab value="logs" label="Logs" />
+        {esGestor && <Tab value="logs" label="Logs" />}
       </Tabs>
 
-      {vista === "resumen" && <PanelEndpoints />}
-      {vista === "tokens" && <TokensPanel />}
-      {vista === "logs" && <LogsPanel />}
+      {vista === "documentacion" && <DocumentacionPanel esGestor={esGestor} />}
+      {vista === "tokens" && <TokensPanel esGestor={esGestor} />}
+      {vista === "logs" && (esGestor ? <LogsPanel /> : <DocumentacionPanel esGestor={esGestor} />)}
     </Box>
   );
 }
