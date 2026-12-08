@@ -37,6 +37,8 @@ import {
   listarEtiquetas,
   listarEtiquetasDeTicket,
   liberarTicket,
+  ocultarTicket,
+  restaurarTicket,
   listarMensajes,
   obtenerBitacora,
   obtenerTicket,
@@ -267,6 +269,7 @@ export default function TicketDetallePage() {
   }
 
   const cerrado = /resuelt|cerrad|finaliz/i.test(ticket.estado);
+  const esResponsable = Number(ticket.responsableId) === Number(user?.id);
 
   return (
     <Box sx={{ height: "100%", overflowY: "auto", px: 3, py: 2.5 }}>
@@ -298,7 +301,29 @@ export default function TicketDetallePage() {
             </Button>
           )}
 
-          {ticket.responsableId === user?.id && !cerrado && (
+          {!esResponsable && rol === "agent" && !cerrado && (
+            ticket.oculto ? (
+              <Button
+                variant="text"
+                size="small"
+                disabled={ocupado}
+                onClick={() => ejecutar(() => restaurarTicket(id), "El ticket volvió a tu bandeja.")}
+              >
+                Restaurar en mi bandeja
+              </Button>
+            ) : (
+              <Button
+                variant="text"
+                size="small"
+                disabled={ocupado}
+                onClick={() => ejecutar(() => ocultarTicket(id), "Ticket oculto de tu bandeja. Solo tú dejas de verlo.")}
+              >
+                Quitar de mi bandeja
+              </Button>
+            )
+          )}
+
+          {esResponsable && !cerrado && (
             <Button variant="text" size="small" disabled={ocupado} onClick={() => setConfirmarSalida(true)}>
               Removerme del ticket
             </Button>

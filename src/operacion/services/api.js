@@ -30,8 +30,8 @@ const extraerPaginado = (respuesta) => {
 
 /* ---------------------------------- Tickets -------------------------------- */
 
-export const listarTickets = async () => {
-  const respuesta = await http.get("/tickets");
+export const listarTickets = async (opciones) => {
+  const respuesta = await http.get("/tickets", opciones ? { params: opciones } : undefined);
 
   return extraerLista(respuesta).map(normalizarTicket);
 };
@@ -78,6 +78,8 @@ export const asignarResponsable = async (id, responsableId) => {
 export const tomarTicket = (id) => http.post(`/tickets/${id}/take`);
 export const resolverTicket = (id) => http.post(`/tickets/${id}/resolve`);
 export const liberarTicket = (id) => http.post(`/tickets/${id}/release`);
+export const ocultarTicket = (id) => http.post(`/tickets/${id}/mute`);
+export const restaurarTicket = (id) => http.delete(`/tickets/${id}/mute`);
 export const eliminarTicket = (id) => http.delete(`/tickets/${id}`);
 export const agentesDisponibles = async (id) =>
   extraerLista(await http.get(`/tickets/${id}/available-agents`));

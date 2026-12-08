@@ -111,6 +111,7 @@ export const normalizarTicket = (crudo) => {
     creador: persona(crudo.user),
 
     responsableId: crudo.responsable?.id ?? crudo.responsable_id ?? null,
+    oculto: Boolean(crudo.muted),
     responsable: persona(crudo.responsable),
 
     etiquetas: Array.isArray(crudo.tags) ? crudo.tags : [],

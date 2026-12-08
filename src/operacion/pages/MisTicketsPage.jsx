@@ -28,9 +28,9 @@ const normalizar = (valor) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
-const cargarListado = async () => {
+const cargarListado = async (verOcultos = false) => {
   const [tickets, estados, prioridades] = await Promise.all([
-    listarTickets(),
+    listarTickets(verOcultos ? { ocultos: 1 } : undefined),
     listarEstados().catch(() => []),
     listarPrioridades().catch(() => []),
   ]);
@@ -41,7 +41,8 @@ const cargarListado = async () => {
 /** Listado completo de tickets con filtros en cliente (la API no filtra). */
 export default function MisTicketsPage() {
   const navigate = useNavigate();
-  const { datos, cargando, error, recargar } = useAsyncData(cargarListado, []);
+  const [verOcultos, setVerOcultos] = useState(false);
+  const { datos, cargando, error, recargar } = useAsyncData(() => cargarListado(verOcultos), [verOcultos]);
   const [busqueda, setBusqueda] = useState("");
   const [estado, setEstado] = useState("");
   const [prioridad, setPrioridad] = useState("");
@@ -217,6 +218,14 @@ export default function MisTicketsPage() {
             </MenuItem>
           ))}
         </TextField>
+
+        <Chip
+          size="small"
+          label={verOcultos ? "Viendo ocultos" : "Ver ocultos"}
+          color={verOcultos ? "primary" : "default"}
+          variant={verOcultos ? "filled" : "outlined"}
+          onClick={() => { setVerOcultos((previo) => !previo); setPagina(1); }}
+        />
 
         {sinAsignar > 0 && (
           <Tooltip
