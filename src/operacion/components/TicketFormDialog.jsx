@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Box,
   Button,
@@ -8,10 +8,12 @@ import {
   DialogContent,
   Divider,
   MenuItem,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
-import AttachFileRoundedIcon from "@mui/icons-material/AttachFileRounded";
+import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 
 import {
   crearTicket,
@@ -20,9 +22,11 @@ import {
   listarOpcionesSistemas,
   listarPrioridades,
   listarSecciones,
+  mejorarTicketConIa,
 } from "../services/api";
 import { mensajeError } from "../hooks/useAsyncData";
 import { Aviso, SelectBuscable } from "../ui/kit";
+import MediaUploader from "./MediaUploader";
 
 const enDosSemanas = () => {
   const fecha = new Date();
@@ -43,8 +47,17 @@ const FORMULARIO_VACIO = {
   tag_ids: [],
 };
 
+const MINIMO_PROMPT = 15;
+
 /**
  * Alta de ticket contra `POST /tickets` (multipart, tal como espera Laravel).
+ *
+ * Dos caminos sobre el mismo formulario:
+ *  - Formulario: título y descripción escritos a mano.
+ *  - Asistente IA: el usuario cuenta el problema y el backend lo corrige y
+ *    estructura (`POST /ai/tickets/draft`). El borrador queda editable y no
+ *    se crea nada hasta pulsar "Crear ticket".
+ *
  * Los catálogos se cargan de la API; no hay listas fijas en el cliente.
  */
 export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
@@ -53,7 +66,13 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
   const [archivos, setArchivos] = useState([]);
   const [error, setError] = useState(null);
   const [guardando, setGuardando] = useState(false);
-  const archivoRef = useRef(null);
+
+  const [modo, setModo] = useState("manual");
+  const [prompt, setPrompt] = useState("");
+  const [mejorando, setMejorando] = useState(false);
+  const [errorIa, setErrorIa] = useState(null);
+  const [resumenIa, setResumenIa] = useState("");
+  const [generado, setGenerado] = useState(false);
 
   useEffect(() => {
     if (!abierto) return;
@@ -136,16 +155,57 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
         : [...previo.tag_ids, id],
     }));
 
-  const cerrar = () => {
-    if (guardando) return;
-
+  const reiniciar = () => {
     setFormulario(FORMULARIO_VACIO);
     setArchivos([]);
     setError(null);
+    setModo("manual");
+    setPrompt("");
+    setErrorIa(null);
+    setResumenIa("");
+    setGenerado(false);
+  };
+
+  const cerrar = () => {
+    if (guardando) return;
+
+    reiniciar();
     onCerrar();
   };
 
+  const mejorar = async () => {
+    const texto = prompt.trim();
+
+    if (texto.length < MINIMO_PROMPT) {
+      setErrorIa(`Escribe al menos ${MINIMO_PROMPT} caracteres para que el asistente entienda el problema.`);
+      return;
+    }
+
+    setMejorando(true);
+    setErrorIa(null);
+
+    try {
+      const borrador = await mejorarTicketConIa(texto);
+
+      setFormulario((previo) => ({
+        ...previo,
+        titulo: borrador.titulo,
+        descripcion: borrador.descripcion,
+      }));
+      setResumenIa(borrador.resumen);
+      setGenerado(true);
+    } catch (fallo) {
+      setErrorIa(mensajeError(fallo, "No fue posible ordenar el texto. Intenta de nuevo."));
+    } finally {
+      setMejorando(false);
+    }
+  };
+
   const guardar = async () => {
+    if (modo === "ia" && !generado && formulario.titulo.trim().length < 4) {
+      setError("Genera el borrador con el asistente o cambia a Formulario para escribirlo a mano.");
+      return;
+    }
     if (formulario.titulo.trim().length < 4) {
       setError("El título necesita al menos 4 caracteres.");
       return;
@@ -178,8 +238,7 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
 
       const ticket = await crearTicket(datos);
 
-      setFormulario(FORMULARIO_VACIO);
-      setArchivos([]);
+      reiniciar();
       onCreado?.(ticket);
     } catch (fallo) {
       setError(mensajeError(fallo, "No fue posible crear el ticket."));
@@ -193,37 +252,140 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
       open={abierto}
       onClose={cerrar}
       aria-labelledby="nuevo-ticket-titulo"
-      slotProps={{ paper: { sx: { width: 560, maxWidth: "calc(100% - 32px)" } } }}
+      slotProps={{ paper: { sx: { width: 620, maxWidth: "calc(100% - 32px)" } } }}
     >
       <Box sx={{ px: 2.5, pt: 2.5, pb: 1.5 }}>
         <Typography id="nuevo-ticket-titulo" variant="h3">
           Nuevo ticket
         </Typography>
         <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.25 }}>
-          Se registra con el flujo actual: sistema, sección, prioridad y vencimiento.
+          Escríbelo a mano o cuéntale el problema al asistente para que lo ordene.
         </Typography>
       </Box>
 
       <Divider />
 
-      <DialogContent sx={{ p: 2.5, display: "flex", flexDirection: "column", gap: 1.75 }}>
-        <TextField
-          label="Título"
-          size="small"
-          autoFocus
-          value={formulario.titulo}
-          onChange={actualizar("titulo")}
-          inputProps={{ maxLength: 200 }}
-        />
+      <Tabs
+        value={modo}
+        onChange={(_, valor) => {
+          setModo(valor);
+          setError(null);
+        }}
+        variant="fullWidth"
+        aria-label="Modo de creación del ticket"
+        sx={{ px: 2.5, minHeight: 42, borderBottom: 1, borderColor: "divider" }}
+      >
+        <Tab value="manual" label="Formulario" sx={{ minHeight: 42 }} />
+        <Tab value="ia" label="Asistente IA" sx={{ minHeight: 42 }} />
+      </Tabs>
 
-        <TextField
-          label="Descripción"
-          size="small"
-          multiline
-          minRows={3}
-          value={formulario.descripcion}
-          onChange={actualizar("descripcion")}
-        />
+      <DialogContent sx={{ p: 2.5, display: "flex", flexDirection: "column", gap: 1.75 }}>
+        {modo === "manual" ? (
+          <>
+            <TextField
+              label="Título"
+              size="small"
+              autoFocus
+              value={formulario.titulo}
+              onChange={actualizar("titulo")}
+              inputProps={{ maxLength: 200 }}
+            />
+
+            <TextField
+              label="Descripción"
+              size="small"
+              multiline
+              minRows={3}
+              value={formulario.descripcion}
+              onChange={actualizar("descripcion")}
+            />
+          </>
+        ) : (
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+              Cuéntalo como se lo dirías a un compañero. El asistente corrige ortografía, ordena las
+              ideas y respeta lo que escribiste; antes de crear el ticket podrás editar el resultado.
+            </Typography>
+
+            <TextField
+              label="¿Qué pasó?"
+              size="small"
+              multiline
+              minRows={6}
+              autoFocus
+              placeholder="Ej. ayer intenté entrar al sistema y la pantalla se quedó en blanco; no pude registrar las ventas del día…"
+              value={prompt}
+              onChange={(evento) => setPrompt(evento.target.value)}
+              inputProps={{ maxLength: 6000 }}
+              helperText={`${prompt.trim().length}/6000 · mínimo ${MINIMO_PROMPT} caracteres`}
+            />
+
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={<AutoAwesomeRoundedIcon sx={{ fontSize: 16 }} />}
+                onClick={mejorar}
+                disabled={guardando || mejorando || prompt.trim().length < MINIMO_PROMPT}
+              >
+                {mejorando ? "Ordenando…" : generado ? "Volver a ordenar" : "Ordenar y corregir"}
+              </Button>
+
+              {generado && <Chip size="small" label="Borrador listo" variant="outlined" />}
+            </Box>
+
+            {errorIa && <Aviso>{errorIa}</Aviso>}
+
+            {generado && (
+              <Box
+                sx={{
+                  border: 1,
+                  borderColor: "divider",
+                  borderRadius: "10px",
+                  p: 1.75,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 1.5,
+                  backgroundColor: "background.paper",
+                }}
+              >
+                <Box sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 1 }}>
+                  <Typography variant="overline" sx={{ color: "text.disabled" }}>
+                    Borrador editable
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: "text.disabled" }}>
+                    Revísalo antes de crear
+                  </Typography>
+                </Box>
+
+                <TextField
+                  label="Título"
+                  size="small"
+                  value={formulario.titulo}
+                  onChange={actualizar("titulo")}
+                  inputProps={{ maxLength: 200 }}
+                />
+
+                <TextField
+                  label="Descripción"
+                  size="small"
+                  multiline
+                  minRows={6}
+                  value={formulario.descripcion}
+                  onChange={actualizar("descripcion")}
+                />
+
+                {resumenIa && (
+                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                    {resumenIa}
+                  </Typography>
+                )}
+              </Box>
+            )}
+          </Box>
+        )}
+
+        <Divider />
 
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.75 }}>
           <SelectBuscable
@@ -312,29 +474,7 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
           </Box>
         )}
 
-        <Box>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<AttachFileRoundedIcon sx={{ fontSize: 16 }} />}
-            onClick={() => archivoRef.current?.click()}
-          >
-            Adjuntar archivos
-          </Button>
-          <Box
-            component="input"
-            ref={archivoRef}
-            type="file"
-            multiple
-            hidden
-            onChange={(evento) => setArchivos(Array.from(evento.target.files ?? []))}
-          />
-          {archivos.length > 0 && (
-            <Typography variant="caption" sx={{ display: "block", mt: 0.75, color: "text.secondary" }}>
-              {archivos.length} archivo(s): {archivos.map((archivo) => archivo.name).join(", ")}
-            </Typography>
-          )}
-        </Box>
+        <MediaUploader archivos={archivos} onChange={setArchivos} disabled={guardando} />
 
         {error && <Aviso>{error}</Aviso>}
       </DialogContent>
@@ -345,7 +485,7 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
         <Button variant="text" onClick={cerrar} disabled={guardando}>
           Cancelar
         </Button>
-        <Button variant="contained" onClick={guardar} disabled={guardando}>
+        <Button variant="contained" onClick={guardar} disabled={guardando || mejorando}>
           {guardando ? "Creando…" : "Crear ticket"}
         </Button>
       </DialogActions>

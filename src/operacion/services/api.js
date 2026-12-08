@@ -50,6 +50,23 @@ export const crearTicket = async (formData) => {
   return normalizarTicket(extraer(respuesta));
 };
 
+/**
+ * Redacción asistida del alta de ticket.
+ *
+ * Envía el relato libre a `POST /ai/tickets/draft`; el backend lo corrige y
+ * lo estructura con el gestor de IA. No crea nada: devuelve un borrador
+ * editable para revisarlo en el formulario.
+ */
+export const mejorarTicketConIa = async (texto) => {
+  const respuesta = await http.post("/ai/tickets/draft", { texto });
+  const datos = extraer(respuesta) ?? {};
+
+  return {
+    titulo: typeof datos.titulo === "string" ? datos.titulo : "",
+    descripcion: typeof datos.descripcion === "string" ? datos.descripcion : "",
+    resumen: typeof datos.resumen === "string" ? datos.resumen : "",
+  };
+};
 export const actualizarTicket = async (id, payload) => {
   const respuesta = await http.patch(`/tickets/${id}`, payload);
 
