@@ -36,6 +36,7 @@ import {
   listarEstados,
   listarEtiquetas,
   listarEtiquetasDeTicket,
+  liberarTicket,
   listarMensajes,
   obtenerBitacora,
   obtenerTicket,
@@ -195,6 +196,7 @@ export default function TicketDetallePage() {
   const [menuEtiquetas, setMenuEtiquetas] = useState(null);
   const [menuAcciones, setMenuAcciones] = useState(null);
   const [confirmarBorrado, setConfirmarBorrado] = useState(false);
+  const [confirmarSalida, setConfirmarSalida] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [visibilidad, setVisibilidad] = useState("public");
 
@@ -293,6 +295,12 @@ export default function TicketDetallePage() {
           {!ticket.responsable && rol === "agent" && (
             <Button variant="outlined" size="small" disabled={ocupado} onClick={() => ejecutar(() => tomarTicket(id))}>
               Tomar ticket
+            </Button>
+          )}
+
+          {ticket.responsableId === user?.id && !cerrado && (
+            <Button variant="text" size="small" disabled={ocupado} onClick={() => setConfirmarSalida(true)}>
+              Removerme del ticket
             </Button>
           )}
 
@@ -669,6 +677,20 @@ export default function TicketDetallePage() {
           </MenuItem>
         )}
       </Menu>
+
+      <ConfirmDialog
+        abierto={confirmarSalida}
+        titulo="Removerte del ticket"
+        mensaje={`Al removerte de ${ticket.folio} quedará sin responsable. Solo administración o supervisión podrá reasignarlo y el cliente no recibe aviso.`}
+        textoConfirmar="Removerme"
+        peligro
+        guardando={ocupado}
+        onCerrar={() => setConfirmarSalida(false)}
+        onConfirmar={async () => {
+          setConfirmarSalida(false);
+          await ejecutar(() => liberarTicket(id), "Te removiste del ticket. Solo administración puede reasignarlo.");
+        }}
+      />
 
       <ConfirmDialog
         abierto={confirmarBorrado}
