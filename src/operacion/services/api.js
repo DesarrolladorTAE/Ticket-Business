@@ -129,6 +129,24 @@ export const enviarMensaje = async (ticketId, { message, visibility = "public" }
   return extraer(respuesta);
 };
 
+/**
+ * Adjunta un archivo (cualquier formato) a un mensaje existente.
+ * El backend lo guarda en Google Drive y devuelve las URLs firmadas.
+ */
+export const subirAdjunto = async (ticketId, messageId, archivo) => {
+  const formData = new FormData();
+
+  formData.append("ticket_id", ticketId);
+  formData.append("message_id", messageId);
+  formData.append("archivo", archivo);
+
+  const respuesta = await http.post("/ticket-attachments", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+
+  return extraer(respuesta);
+};
+
 /* --------------------------------- Etiquetas ------------------------------- */
 
 export const listarEtiquetas = async () => extraerLista(await http.get("/ticket-tags"));

@@ -27,6 +27,12 @@ import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
 import SendOutlinedIcon from "@mui/icons-material/SendOutlined";
 import AttachFileOutlinedIcon from "@mui/icons-material/AttachFileOutlined";
 import CloseOutlinedIcon from "@mui/icons-material/CloseOutlined";
+import MovieOutlinedIcon from "@mui/icons-material/MovieOutlined";
+import AudiotrackOutlinedIcon from "@mui/icons-material/AudiotrackOutlined";
+import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
+import PictureAsPdfOutlinedIcon from "@mui/icons-material/PictureAsPdfOutlined";
+
+import { excedeLimite, tipoDeMedia } from "../media";
 
 
 const getStorageKey = (trackingCode) =>
@@ -611,33 +617,145 @@ export default function TicketCompartido() {
                 mt: msg.message ? 1 : 0,
               }}
             >
-              {msg.attachments.map((file) => (
-                <Button
-                  key={file.id}
-                  type="button"
-                  onClick={() => abrirArchivo(file)}
-                  variant="outlined"
-                  size="small"
-                  startIcon={<AttachFileOutlinedIcon />}
-                  sx={{
-                    justifyContent: "flex-start",
-                    textTransform: "none",
-                    fontWeight: 800,
-                    maxWidth: "100%",
-                  }}
-                >
-                  <Box
-                    component="span"
+              {msg.attachments.map((file) => {
+                const nombreAdjunto = file.nombre_archivo || "Archivo adjunto";
+
+                /*
+                 * Imagen, video, audio y PDF se muestran incrustados; el resto
+                 * queda como enlace al visor.
+                 */
+                if (
+                  esImagen(file) ||
+                  esVideo(file) ||
+                  esAudio(file) ||
+                  esPdf(file)
+                ) {
+                  return (
+                    <Box
+                      key={file.id}
+                      sx={{
+                        borderRadius: 2,
+                        overflow: "hidden",
+                        border: "1px solid #e2e8f0",
+                        bgcolor: "#ffffff",
+                        maxWidth: { xs: "100%", sm: 320 },
+                      }}
+                    >
+                      {esImagen(file) && (
+                        <Box
+                          component="img"
+                          src={file.url}
+                          alt={nombreAdjunto}
+                          loading="lazy"
+                          onClick={() => abrirArchivo(file)}
+                          sx={{
+                            display: "block",
+                            width: "100%",
+                            maxHeight: 220,
+                            objectFit: "cover",
+                            cursor: "pointer",
+                            bgcolor: "#f1f5f9",
+                          }}
+                        />
+                      )}
+
+                      {esVideo(file) && (
+                        <Box
+                          component="video"
+                          src={file.url}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          sx={{
+                            display: "block",
+                            width: "100%",
+                            maxHeight: 240,
+                            bgcolor: "#000000",
+                          }}
+                        />
+                      )}
+
+                      {esAudio(file) && (
+                        <Box
+                          component="audio"
+                          src={file.url}
+                          controls
+                          preload="metadata"
+                          sx={{ display: "block", width: "100%", p: 1 }}
+                        />
+                      )}
+
+                      {esPdf(file) && (
+                        <Box
+                          component="iframe"
+                          src={file.url}
+                          title={nombreAdjunto}
+                          sx={{ display: "block", width: "100%", height: 220, border: 0 }}
+                        />
+                      )}
+
+                      <Box
+                        sx={{
+                          px: 1,
+                          py: 0.6,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 1,
+                        }}
+                      >
+                        <Typography
+                          variant="caption"
+                          noWrap
+                          sx={{ minWidth: 0, color: "#475569", fontWeight: 700 }}
+                        >
+                          {nombreAdjunto}
+                        </Typography>
+
+                        <Button
+                          size="small"
+                          onClick={() => abrirArchivo(file)}
+                          sx={{
+                            textTransform: "none",
+                            fontWeight: 800,
+                            flexShrink: 0,
+                          }}
+                        >
+                          Abrir
+                        </Button>
+                      </Box>
+                    </Box>
+                  );
+                }
+
+                return (
+                  <Button
+                    key={file.id}
+                    type="button"
+                    onClick={() => abrirArchivo(file)}
+                    variant="outlined"
+                    size="small"
+                    startIcon={iconoDeArchivo(file)}
                     sx={{
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
+                      justifyContent: "flex-start",
+                      textTransform: "none",
+                      fontWeight: 800,
+                      maxWidth: "100%",
                     }}
                   >
-                    {file.nombre_archivo || "Archivo adjunto"}
-                  </Box>
-                </Button>
-              ))}
+                    <Box
+                      component="span"
+                      sx={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {nombreAdjunto}
+                    </Box>
+                  </Button>
+                );
+              })}
             </Stack>
           )}
 
@@ -657,22 +775,23 @@ export default function TicketCompartido() {
     );
   };
 
-  const esImagen = (file) => {
-    const mime = String(file?.mime_type || "").toLowerCase();
+  const esImagen = (file) => tipoDeMedia(file) === "imagen";
 
-    const nombre = String(file?.nombre_archivo || "").toLowerCase();
+  const esVideo = (file) => tipoDeMedia(file) === "video";
 
-    return (
-      mime.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(nombre)
-    );
-  };
+  const esAudio = (file) => tipoDeMedia(file) === "audio";
 
-  const esPdf = (file) => {
-    const mime = String(file?.mime_type || "").toLowerCase();
+  const esPdf = (file) => tipoDeMedia(file) === "pdf";
 
-    const nombre = String(file?.nombre_archivo || "").toLowerCase();
+  const iconoDeArchivo = (file) => {
+    const tipo = tipoDeMedia(file);
 
-    return mime === "application/pdf" || nombre.endsWith(".pdf");
+    if (tipo === "imagen") return <ImageOutlinedIcon />;
+    if (tipo === "video") return <MovieOutlinedIcon />;
+    if (tipo === "audio") return <AudiotrackOutlinedIcon />;
+    if (tipo === "pdf") return <PictureAsPdfOutlinedIcon />;
+
+    return <AttachFileOutlinedIcon />;
   };
 
   const abrirArchivo = (file) => {
@@ -1172,10 +1291,17 @@ export default function TicketCompartido() {
                       <input
                         hidden
                         type="file"
-                        accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt"
                         onChange={(event) => {
                           const file = event.target.files?.[0] || null;
 
+                          if (excedeLimite(file)) {
+                            setError("El archivo supera el límite permitido.");
+                            setArchivo(null);
+                            event.target.value = "";
+                            return;
+                          }
+
+                          setError("");
                           setArchivo(file);
 
                           /*
@@ -1422,6 +1548,56 @@ export default function TicketCompartido() {
           </Box>
         )}
 
+      {/* VIDEO */}
+      {archivoPreview &&
+        esVideo(archivoPreview) && (
+          <Box
+            sx={{
+              p: 2,
+              bgcolor: "#0f172a",
+            }}
+          >
+            <Box
+              component="video"
+              src={archivoPreview.url}
+              controls
+              autoPlay
+              playsInline
+              sx={{
+                display: "block",
+                width: "100%",
+                maxHeight: "70vh",
+                objectFit: "contain",
+              }}
+            />
+          </Box>
+        )}
+
+      {/* AUDIO */}
+      {archivoPreview &&
+        esAudio(archivoPreview) && (
+          <Stack
+            spacing={2}
+            alignItems="center"
+            justifyContent="center"
+            sx={{ minHeight: 260, p: 3 }}
+          >
+            <AudiotrackOutlinedIcon sx={{ fontSize: 46, color: "#0e7490" }} />
+
+            <Typography fontWeight={900}>
+              {archivoPreview.nombre_archivo || "Archivo de audio"}
+            </Typography>
+
+            <Box
+              component="audio"
+              src={archivoPreview.url}
+              controls
+              preload="metadata"
+              sx={{ display: "block", width: "100%", maxWidth: 420 }}
+            />
+          </Stack>
+        )}
+
       {/* PDF */}
       {archivoPreview &&
         esPdf(archivoPreview) && (
@@ -1448,6 +1624,8 @@ export default function TicketCompartido() {
       {/* WORD, EXCEL, TXT, ETC. */}
       {archivoPreview &&
         !esImagen(archivoPreview) &&
+        !esVideo(archivoPreview) &&
+        !esAudio(archivoPreview) &&
         !esPdf(archivoPreview) && (
           <Stack
             spacing={2}

@@ -744,7 +744,7 @@ function TicketPublicoCrear() {
                       hidden
                       multiple
                       onChange={seleccionarArchivos}
-                      accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+                      
                     />
                   </Button>
 
@@ -758,7 +758,7 @@ function TicketPublicoCrear() {
                       lineHeight: 1.4,
                     }}
                   >
-                    Permitidos: imágenes, PDF, Word, Excel o TXT. Máximo 10 MB por archivo.
+                    Cualquier formato. Máximo 25 MB por archivo.
                     
                   </Typography>
                 </Box>

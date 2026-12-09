@@ -414,7 +414,7 @@ function NuevoTicket() {
                         hidden
                         multiple
                         type="file"
-                        accept="image/*,video/*,.jfif,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
+                        
                         onChange={cambiarArchivos}
                       />
                     </Button>

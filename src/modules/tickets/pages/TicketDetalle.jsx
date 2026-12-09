@@ -557,7 +557,32 @@ export default function TicketDetalle() {
   };
 
   const esVideoArchivo = (file) => {
-    return ["mp4", "mov", "avi", "webm"].includes(getFileExtension(file));
+    return [
+      "mp4",
+      "m4v",
+      "mov",
+      "webm",
+      "ogv",
+      "avi",
+      "mkv",
+      "wmv",
+      "3gp",
+    ].includes(getFileExtension(file));
+  };
+
+  const esAudioArchivo = (file) => {
+    return [
+      "mp3",
+      "wav",
+      "ogg",
+      "oga",
+      "m4a",
+      "aac",
+      "flac",
+      "wma",
+      "opus",
+      "amr",
+    ].includes(getFileExtension(file));
   };
 
   const esPdfArchivo = (file) => {
@@ -1754,6 +1779,7 @@ export default function TicketDetalle() {
         cerrarPreview={cerrarPreview}
         esImagenArchivo={esImagenArchivo}
         esVideoArchivo={esVideoArchivo}
+        esAudioArchivo={esAudioArchivo}
         esPdfArchivo={esPdfArchivo}
         getArchivoUrl={getArchivoUrl}
         descargarArchivo={descargarArchivo}

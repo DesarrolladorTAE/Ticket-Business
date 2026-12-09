@@ -17,6 +17,7 @@ import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
 import DownloadIcon from "@mui/icons-material/Download";
 import ImageIcon from "@mui/icons-material/Image";
 import MovieIcon from "@mui/icons-material/Movie";
+import AudiotrackIcon from "@mui/icons-material/Audiotrack";
 import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
 
 export default function AttachmentPreview({
@@ -25,6 +26,7 @@ export default function AttachmentPreview({
   cerrarPreview,
   esImagenArchivo,
   esVideoArchivo,
+  esAudioArchivo,
   esPdfArchivo,
   getArchivoUrl,
   descargarArchivo,
@@ -37,8 +39,11 @@ export default function AttachmentPreview({
 
   const esImagen = previewFile && esImagenArchivo(previewFile);
   const esVideo = previewFile && esVideoArchivo(previewFile);
+  const esAudio = Boolean(
+    previewFile && esAudioArchivo && esAudioArchivo(previewFile),
+  );
   const esPdf = previewFile && esPdfArchivo(previewFile);
-  const tieneVistaPrevia = esImagen || esVideo || esPdf;
+  const tieneVistaPrevia = esImagen || esVideo || esAudio || esPdf;
 
   const descargar = () => {
     if (!previewFile) return;
@@ -96,6 +101,8 @@ export default function AttachmentPreview({
                 <ImageIcon fontSize="small" />
               ) : esVideo ? (
                 <MovieIcon fontSize="small" />
+              ) : esAudio ? (
+                <AudiotrackIcon fontSize="small" />
               ) : esPdf ? (
                 <PictureAsPdfIcon fontSize="small" />
               ) : (
@@ -209,6 +216,37 @@ export default function AttachmentPreview({
               display: "block",
             }}
           />
+        )}
+
+        {previewFile && esAudio && (
+          <Box
+            sx={{
+              width: "100%",
+              maxWidth: 520,
+              p: { xs: 2, sm: 3 },
+              borderRadius: { xs: 2, sm: 3 },
+              bgcolor: "#ffffff",
+              border: "1px solid #e5e7eb",
+              textAlign: "center",
+            }}
+          >
+            <AudiotrackIcon sx={{ fontSize: 46, color: "#0e7490" }} />
+
+            <Typography
+              sx={{ mt: 1, fontWeight: 900, color: "#1f2937", wordBreak: "break-word" }}
+            >
+              {nombreArchivo}
+            </Typography>
+
+            <Box
+              component="audio"
+              src={urlArchivo}
+              controls
+              autoPlay
+              preload="metadata"
+              sx={{ display: "block", width: "100%", mt: 2 }}
+            />
+          </Box>
         )}
 
         {previewFile && esPdf && (

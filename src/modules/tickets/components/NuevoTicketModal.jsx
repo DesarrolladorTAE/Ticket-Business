@@ -885,7 +885,7 @@ function NuevoTicketModal({ open, onClose, onCreated, ticket = null, onUpdated }
                     hidden
                     type="file"
                     multiple
-                    accept="image/*,video/*,.jfif,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
+                    
                     onChange={seleccionarArchivo}
                   />
                 </Button>

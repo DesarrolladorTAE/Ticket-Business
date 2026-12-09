@@ -55,10 +55,13 @@ import {
   obtenerTicket,
   quitarEtiqueta,
   resolverTicket,
+  subirAdjunto,
   tomarTicket,
 } from "../services/api";
 import { ROLES, normalizarRol } from "../services/adapters";
 import { mensajeError, useAsyncData } from "../hooks/useAsyncData";
+import MediaUploader from "../components/MediaUploader";
+import { tipoDeMedia } from "../../modules/tickets/media";
 import {
   Aviso,
   Campo,
@@ -163,31 +166,112 @@ function Mensaje({ mensaje }) {
 
         {mensaje.adjuntos.length > 0 && (
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 0.75 }}>
-            {mensaje.adjuntos.map((adjunto) => (
-              <Box
-                key={adjunto.id}
-                component="a"
-                href={adjunto.url ?? adjunto.download_url ?? undefined}
-                target="_blank"
-                rel="noreferrer"
-                sx={(theme) => ({
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 0.5,
-                  border: `1px solid ${theme.palette.divider}`,
-                  borderRadius: "6px",
-                  px: 0.75,
-                  py: 0.375,
-                  fontSize: "0.6875rem",
-                  color: theme.palette.text.secondary,
-                  textDecoration: "none",
-                  "&:hover": { color: theme.palette.text.primary },
-                })}
-              >
-                <AttachFileRoundedIcon sx={{ fontSize: 13 }} />
-                {adjunto.nombre ?? adjunto.archivo ?? adjunto.file_name ?? "Adjunto"}
-              </Box>
-            ))}
+            {mensaje.adjuntos.map((adjunto) => {
+              const tipo = tipoDeMedia(adjunto);
+              const url = adjunto.url ?? adjunto.download_url ?? undefined;
+              const nombre =
+                adjunto.nombre_archivo ??
+                adjunto.nombre ??
+                adjunto.archivo ??
+                adjunto.file_name ??
+                "Adjunto";
+
+              /*
+               * Imagen, video y audio se previsualizan en la conversación;
+               * cualquier otro formato queda como enlace de descarga.
+               */
+              if (tipo === "imagen" && url) {
+                return (
+                  <Box
+                    key={adjunto.id}
+                    component="a"
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    sx={{ display: "block", lineHeight: 0 }}
+                  >
+                    <Box
+                      component="img"
+                      src={url}
+                      alt={nombre}
+                      loading="lazy"
+                      sx={{
+                        display: "block",
+                        width: 180,
+                        maxWidth: "100%",
+                        maxHeight: 140,
+                        objectFit: "cover",
+                        borderRadius: "6px",
+                        border: 1,
+                        borderColor: "divider",
+                      }}
+                    />
+                  </Box>
+                );
+              }
+
+              if (tipo === "video" && url) {
+                return (
+                  <Box
+                    key={adjunto.id}
+                    component="video"
+                    src={url}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    sx={{
+                      display: "block",
+                      width: 240,
+                      maxWidth: "100%",
+                      maxHeight: 160,
+                      borderRadius: "6px",
+                      border: 1,
+                      borderColor: "divider",
+                      backgroundColor: "#000000",
+                    }}
+                  />
+                );
+              }
+
+              if (tipo === "audio" && url) {
+                return (
+                  <Box
+                    key={adjunto.id}
+                    component="audio"
+                    src={url}
+                    controls
+                    preload="metadata"
+                    sx={{ display: "block", width: 240, maxWidth: "100%" }}
+                  />
+                );
+              }
+
+              return (
+                <Box
+                  key={adjunto.id}
+                  component="a"
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  sx={(theme) => ({
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 0.5,
+                    border: `1px solid ${theme.palette.divider}`,
+                    borderRadius: "6px",
+                    px: 0.75,
+                    py: 0.375,
+                    fontSize: "0.6875rem",
+                    color: theme.palette.text.secondary,
+                    textDecoration: "none",
+                    "&:hover": { color: theme.palette.text.primary },
+                  })}
+                >
+                  <AttachFileRoundedIcon sx={{ fontSize: 13 }} />
+                  {nombre}
+                </Box>
+              );
+            })}
           </Box>
         )}
       </Box>
@@ -334,6 +418,7 @@ export default function TicketDetallePage() {
   const [confirmarBorrado, setConfirmarBorrado] = useState(false);
   const [confirmarSalida, setConfirmarSalida] = useState(false);
   const [mensaje, setMensaje] = useState("");
+  const [adjuntos, setAdjuntos] = useState([]);
   const [visibilidad, setVisibilidad] = useState("public");
 
   const rol = normalizarRol(user?.company_role || user?.role);
@@ -377,12 +462,32 @@ export default function TicketDetallePage() {
   };
 
   const enviar = async () => {
-    if (mensaje.trim().length === 0) return;
-
     const texto = mensaje.trim();
+    const pendientes = [...adjuntos];
+
+    if (texto.length === 0 && pendientes.length === 0) return;
 
     setMensaje("");
-    await ejecutar(() => enviarMensaje(id, { message: texto, visibility: visibilidad }));
+    setAdjuntos([]);
+
+    await ejecutar(async () => {
+      const creado = await enviarMensaje(id, {
+        message: texto,
+        visibility: visibilidad,
+      });
+
+      const messageId = creado?.id;
+
+      /*
+       * Cada adjunto se sube contra el mensaje recién creado. Si uno falla se
+       * detiene el envío, pero los archivos previos quedan guardados en Drive.
+       */
+      if (messageId) {
+        for (const archivo of pendientes) {
+          await subirAdjunto(id, messageId, archivo);
+        }
+      }
+    }, "Mensaje enviado.");
   };
 
   if (cargando) {
@@ -574,6 +679,12 @@ export default function TicketDetallePage() {
 
             <Divider />
             <Box sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1.25 }}>
+              <MediaUploader
+                archivos={adjuntos}
+                onChange={setAdjuntos}
+                disabled={ocupado}
+              />
+
               <TextField
                 multiline
                 minRows={2}
@@ -602,7 +713,9 @@ export default function TicketDetallePage() {
                   variant="contained"
                   size="small"
                   startIcon={<SendRoundedIcon sx={{ fontSize: 15 }} />}
-                  disabled={ocupado || mensaje.trim().length === 0}
+                  disabled={
+                    ocupado || (mensaje.trim().length === 0 && adjuntos.length === 0)
+                  }
                   onClick={enviar}
                 >
                   Enviar

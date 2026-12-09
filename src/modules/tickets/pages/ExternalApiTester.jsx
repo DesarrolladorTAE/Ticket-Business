@@ -567,7 +567,7 @@ export default function ExternalApiTester() {
                     <input
                       hidden
                       type="file"
-                      accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
+                      
                       onChange={(event) => {
                         const file = event.target.files?.[0] || null;
                         setSelectedFile(file);
@@ -589,8 +589,7 @@ export default function ExternalApiTester() {
                   color="text.secondary"
                   sx={{ display: "block", mt: 1 }}
                 >
-                  Permitidos: jpg, jpeg, png, webp, pdf, doc, docx, xls, xlsx,
-                  txt y zip. Tamaño máximo recomendado: 10 MB.
+                  Cualquier formato. Tamaño máximo por archivo: 25 MB.
                 </Typography>
               </Box>
             )}

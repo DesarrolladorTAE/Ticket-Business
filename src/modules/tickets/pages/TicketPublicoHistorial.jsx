@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import axiosCliente from "../../../services/axiosCliente";
 
@@ -27,8 +27,98 @@ import AttachFileIcon from "@mui/icons-material/AttachFile";
 import CloseIcon from "@mui/icons-material/Close";
 import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
 import ImageIcon from "@mui/icons-material/Image";
+import MovieIcon from "@mui/icons-material/Movie";
+import AudiotrackIcon from "@mui/icons-material/Audiotrack";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+
+import { excedeLimite, tipoDeMedia } from "../media";
+
+/*
+ * Miniatura del archivo elegido, antes de enviarlo al ticket.
+ */
+function MiniaturaPendiente({ archivo }) {
+  const tipo = tipoDeMedia(archivo);
+
+  const url = useMemo(() => {
+    if (!["imagen", "video"].includes(tipo)) return null;
+
+    if (typeof URL === "undefined" || !URL.createObjectURL) return null;
+
+    return URL.createObjectURL(archivo);
+  }, [archivo, tipo]);
+
+  useEffect(() => {
+    if (!url) return undefined;
+
+    return () => URL.revokeObjectURL(url);
+  }, [url]);
+
+  if (tipo === "imagen" && url) {
+    return (
+      <Box
+        component="img"
+        src={url}
+        alt={archivo.name}
+        sx={{
+          width: 40,
+          height: 40,
+          borderRadius: 1.5,
+          objectFit: "cover",
+          flexShrink: 0,
+          bgcolor: "#e5e7eb",
+        }}
+      />
+    );
+  }
+
+  if (tipo === "video" && url) {
+    return (
+      <Box
+        component="video"
+        src={url}
+        muted
+        playsInline
+        preload="metadata"
+        sx={{
+          width: 40,
+          height: 40,
+          borderRadius: 1.5,
+          objectFit: "cover",
+          flexShrink: 0,
+          bgcolor: "#000000",
+        }}
+      />
+    );
+  }
+
+  const Icono =
+    tipo === "audio"
+      ? AudiotrackIcon
+      : tipo === "video"
+        ? MovieIcon
+        : tipo === "imagen"
+          ? ImageIcon
+          : InsertDriveFileIcon;
+
+  return (
+    <Box
+      sx={{
+        width: 40,
+        height: 40,
+        borderRadius: 1.5,
+        bgcolor: "#eff6ff",
+        color: "#2563eb",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <Icono fontSize="small" />
+    </Box>
+  );
+}
 
 function PublicTicketTopBanner({
   system,
@@ -565,7 +655,16 @@ function TicketPublicoHistorial() {
 
     if (!files.length) return;
 
-    setArchivos((prev) => [...prev, ...files]);
+    /*
+     * Cualquier formato y cualquier tamaño: los archivos van a Drive.
+     */
+    const validos = files.filter((file) => !excedeLimite(file));
+
+    if (validos.length !== files.length) {
+      setError("Algunos archivos no se pudieron agregar.");
+    }
+
+    setArchivos((prev) => [...prev, ...validos]);
 
     e.target.value = "";
   };
@@ -680,12 +779,13 @@ function TicketPublicoHistorial() {
     return `${(kb / 1024).toFixed(1)} MB`;
   };
 
-  const esImagen = (archivo) => {
-    const nombre =
-      archivo?.nombre_archivo || archivo?.ruta || archivo?.url || "";
+  const esImagen = (archivo) => tipoDeMedia(archivo) === "imagen";
 
-    return /\.(jpg|jpeg|png|webp|gif)$/i.test(nombre);
-  };
+  const esVideo = (archivo) => tipoDeMedia(archivo) === "video";
+
+  const esAudio = (archivo) => tipoDeMedia(archivo) === "audio";
+
+  const esPdf = (archivo) => tipoDeMedia(archivo) === "pdf";
 
   const abrirPreview = (archivo) => {
     setArchivoPreview(archivo);
@@ -1287,6 +1387,7 @@ function TicketPublicoHistorial() {
                                   alt={
                                     archivo.nombre_archivo || "Imagen adjunta"
                                   }
+                                  loading="lazy"
                                   sx={{
                                     display: "block",
                                     width: "100%",
@@ -1310,6 +1411,106 @@ function TicketPublicoHistorial() {
                                   >
                                     {archivo.nombre_archivo || "Imagen adjunta"}
                                   </Typography>
+                                </Box>
+                              </Box>
+                            );
+                          }
+
+                          /*
+                           * Video, audio y PDF se reproducen dentro de la
+                           * conversación sin salir del historial.
+                           */
+                          if (
+                            esVideo(archivo) ||
+                            esAudio(archivo) ||
+                            esPdf(archivo)
+                          ) {
+                            const nombreAdjunto =
+                              archivo.nombre_archivo || "Archivo adjunto";
+
+                            return (
+                              <Box
+                                key={archivo.id}
+                                sx={{
+                                  borderRadius: 2,
+                                  overflow: "hidden",
+                                  border: "1px solid rgba(0,0,0,0.12)",
+                                  bgcolor: "#ffffff",
+                                  width: { xs: "100%", sm: 260 },
+                                  maxWidth: "100%",
+                                }}
+                              >
+                                {esVideo(archivo) && (
+                                  <Box
+                                    component="video"
+                                    src={archivo.url}
+                                    controls
+                                    playsInline
+                                    preload="metadata"
+                                    sx={{
+                                      display: "block",
+                                      width: "100%",
+                                      maxHeight: 210,
+                                      bgcolor: "#000000",
+                                    }}
+                                  />
+                                )}
+
+                                {esAudio(archivo) && (
+                                  <Box
+                                    component="audio"
+                                    src={archivo.url}
+                                    controls
+                                    preload="metadata"
+                                    sx={{ display: "block", width: "100%", p: 1 }}
+                                  />
+                                )}
+
+                                {esPdf(archivo) && (
+                                  <Box
+                                    component="iframe"
+                                    src={archivo.url}
+                                    title={nombreAdjunto}
+                                    sx={{
+                                      display: "block",
+                                      width: "100%",
+                                      height: 230,
+                                      border: 0,
+                                      bgcolor: "#ffffff",
+                                    }}
+                                  />
+                                )}
+
+                                <Box
+                                  sx={{
+                                    px: 1,
+                                    py: 0.7,
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                    gap: 1,
+                                  }}
+                                >
+                                  <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                    noWrap
+                                    sx={{ minWidth: 0 }}
+                                  >
+                                    {nombreAdjunto}
+                                  </Typography>
+
+                                  <Button
+                                    size="small"
+                                    onClick={() => abrirPreview(archivo)}
+                                    sx={{
+                                      textTransform: "none",
+                                      fontWeight: 800,
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    Abrir
+                                  </Button>
                                 </Box>
                               </Box>
                             );
@@ -1439,7 +1640,7 @@ function TicketPublicoHistorial() {
                         gap={1}
                         sx={{ minWidth: 0 }}
                       >
-                        <InsertDriveFileIcon color="action" />
+                        <MiniaturaPendiente archivo={archivo} />
 
                         <Box sx={{ minWidth: 0 }}>
                           <Typography variant="body2" fontWeight={700} noWrap>
@@ -1488,7 +1689,6 @@ function TicketPublicoHistorial() {
                       hidden
                       multiple
                       onChange={seleccionarArchivos}
-                      accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
                     />
                   </IconButton>
                 </Tooltip>
@@ -1593,18 +1793,66 @@ function TicketPublicoHistorial() {
 
           {archivoPreview && (
             <Box>
-              <Box
-                component="img"
-                src={archivoPreview.url}
-                alt={archivoPreview.nombre_archivo || "Imagen adjunta"}
-                sx={{
-                  display: "block",
-                  width: "100%",
-                  maxHeight: { xs: "72vh", md: "80vh" },
-                  objectFit: "contain",
-                  bgcolor: "#0f172a",
-                }}
-              />
+              {esImagen(archivoPreview) && (
+                <Box
+                  component="img"
+                  src={archivoPreview.url}
+                  alt={archivoPreview.nombre_archivo || "Imagen adjunta"}
+                  sx={{
+                    display: "block",
+                    width: "100%",
+                    maxHeight: { xs: "72vh", md: "80vh" },
+                    objectFit: "contain",
+                    bgcolor: "#0f172a",
+                  }}
+                />
+              )}
+
+              {esVideo(archivoPreview) && (
+                <Box
+                  component="video"
+                  src={archivoPreview.url}
+                  controls
+                  autoPlay
+                  playsInline
+                  sx={{
+                    display: "block",
+                    width: "100%",
+                    maxHeight: { xs: "72vh", md: "80vh" },
+                    objectFit: "contain",
+                    bgcolor: "#0f172a",
+                  }}
+                />
+              )}
+
+              {esAudio(archivoPreview) && (
+                <Box sx={{ p: 3, bgcolor: "#ffffff", textAlign: "center" }}>
+                  <AudiotrackIcon sx={{ fontSize: 46, color: "#0e7490" }} />
+
+                  <Box
+                    component="audio"
+                    src={archivoPreview.url}
+                    controls
+                    preload="metadata"
+                    sx={{ display: "block", width: "100%", mt: 2 }}
+                  />
+                </Box>
+              )}
+
+              {esPdf(archivoPreview) && (
+                <Box
+                  component="iframe"
+                  src={archivoPreview.url}
+                  title={archivoPreview.nombre_archivo || "Documento"}
+                  sx={{
+                    display: "block",
+                    width: "100%",
+                    height: { xs: "70vh", md: "80vh" },
+                    border: 0,
+                    bgcolor: "#ffffff",
+                  }}
+                />
+              )}
 
               <Box
                 sx={{
@@ -1614,7 +1862,7 @@ function TicketPublicoHistorial() {
                 }}
               >
                 <Typography fontWeight={800} noWrap>
-                  {archivoPreview.nombre_archivo || "Imagen adjunta"}
+                  {archivoPreview.nombre_archivo || "Archivo adjunto"}
                 </Typography>
               </Box>
             </Box>

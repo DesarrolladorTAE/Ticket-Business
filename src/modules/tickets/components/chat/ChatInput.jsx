@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   Alert,
@@ -14,9 +14,109 @@ import {
 } from "@mui/material";
 
 import AttachFileIcon from "@mui/icons-material/AttachFile";
+import ImageIcon from "@mui/icons-material/Image";
 import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
+import MovieIcon from "@mui/icons-material/Movie";
+import AudiotrackIcon from "@mui/icons-material/Audiotrack";
+import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
 import SendIcon from "@mui/icons-material/Send";
 import CloseIcon from "@mui/icons-material/Close";
+
+import {
+  excedeLimite,
+  formatoPeso,
+  MAX_ARCHIVOS_POR_MENSAJE,
+  tipoDeMedia,
+} from "../../media";
+
+/*
+ * Miniatura del archivo antes de enviarlo. Las imágenes y los videos se
+ * muestran con su contenido; el resto conserva un icono según el tipo.
+ */
+function MiniaturaSeleccion({ archivo }) {
+  const tipo = tipoDeMedia(archivo);
+
+  const url = useMemo(() => {
+    if (typeof URL === "undefined" || !URL.createObjectURL) return null;
+
+    return ["imagen", "video"].includes(tipo)
+      ? URL.createObjectURL(archivo)
+      : null;
+  }, [archivo, tipo]);
+
+  useEffect(() => {
+    if (!url) return undefined;
+
+    return () => URL.revokeObjectURL(url);
+  }, [url]);
+
+  if (tipo === "imagen" && url) {
+    return (
+      <Box
+        component="img"
+        src={url}
+        alt={archivo.name}
+        sx={{
+          width: 48,
+          height: 48,
+          borderRadius: 2,
+          objectFit: "cover",
+          flexShrink: 0,
+          bgcolor: "#e5e7eb",
+        }}
+      />
+    );
+  }
+
+  if (tipo === "video" && url) {
+    return (
+      <Box
+        component="video"
+        src={url}
+        muted
+        playsInline
+        preload="metadata"
+        sx={{
+          width: 48,
+          height: 48,
+          borderRadius: 2,
+          objectFit: "cover",
+          flexShrink: 0,
+          bgcolor: "#000000",
+        }}
+      />
+    );
+  }
+
+  const Icono =
+    tipo === "audio"
+      ? AudiotrackIcon
+      : tipo === "pdf"
+        ? PictureAsPdfIcon
+        : tipo === "imagen"
+          ? ImageIcon
+          : tipo === "video"
+            ? MovieIcon
+            : InsertDriveFileIcon;
+
+  return (
+    <Box
+      sx={{
+        width: 48,
+        height: 48,
+        borderRadius: 2,
+        bgcolor: "#eff6ff",
+        color: "#2563eb",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <Icono fontSize="small" />
+    </Box>
+  );
+}
 
 export default function ChatInput({
   text,
@@ -29,10 +129,7 @@ export default function ChatInput({
   enviarMensaje,
 }) {
   const [tipoMensaje, setTipoMensaje] = useState(defaultTipoMensaje || "");
-
-  useEffect(() => {
-    setTipoMensaje(defaultTipoMensaje || "");
-  }, [defaultTipoMensaje]);
+  const [aviso, setAviso] = useState("");
 
   const tipoMensajeValido =
     !puedeGestionar || ["private", "public"].includes(tipoMensaje);
@@ -53,55 +150,56 @@ export default function ChatInput({
     }
   };
 
+  /*
+   * Se acepta cualquier formato. El límite es de tamaño por archivo y de
+   * cantidad por mensaje, igual que en la validación del backend.
+   */
   const seleccionarArchivos = (e) => {
     const seleccionados = Array.from(e.target.files || []);
 
     if (seleccionados.length === 0) return;
 
-    const extensionesPermitidas = [
-      "jpg",
-      "jpeg",
-      "png",
-      "webp",
-      "pdf",
-      "doc",
-      "docx",
-      "xls",
-      "xlsx",
-      "txt",
-      "zip",
-      "exe",
-    ];
+    const rechazados = [];
+    const validos = [];
 
-    const archivosValidos = seleccionados.filter((file) => {
-      const extension = file.name.split(".").pop()?.toLowerCase();
+    seleccionados.forEach((file) => {
+      if (excedeLimite(file)) {
+        rechazados.push(`${file.name} (supera el límite)`);
+        return;
+      }
 
-      return (
-        extensionesPermitidas.includes(extension) &&
-        file.size <= 10 * 1024 * 1024
-      );
+      validos.push(file);
     });
 
-    setArchivos((prev) => [...prev, ...archivosValidos]);
+    const siguientes = [...archivos];
+
+    validos.forEach((file) => {
+      const duplicado = siguientes.some(
+        (item) => item.name === file.name && item.size === file.size,
+      );
+
+      if (duplicado) return;
+
+      if (siguientes.length >= MAX_ARCHIVOS_POR_MENSAJE) {
+        rechazados.push(`${file.name} (máximo ${MAX_ARCHIVOS_POR_MENSAJE})`);
+        return;
+      }
+
+      siguientes.push(file);
+    });
+
+    setArchivos(siguientes);
+
+    setAviso(rechazados.length ? `No se agregaron: ${rechazados.join(" · ")}` : "");
 
     e.target.value = "";
   };
 
   const quitarArchivo = (index) => {
+    setAviso("");
     setArchivos((prev) =>
       prev.filter((_, archivoIndex) => archivoIndex !== index),
     );
-  };
-  const formatoPeso = (bytes) => {
-    if (!bytes) return "0 KB";
-
-    const kb = bytes / 1024;
-
-    if (kb < 1024) {
-      return `${kb.toFixed(1)} KB`;
-    }
-
-    return `${(kb / 1024).toFixed(1)} MB`;
   };
 
   return (
@@ -116,7 +214,10 @@ export default function ChatInput({
     >
       <Stack spacing={1}>
         {archivos.length > 0 && (
-          <Stack spacing={0.75}>
+          <Stack
+            spacing={0.75}
+            sx={{ maxHeight: { xs: 210, sm: 260 }, overflowY: "auto", pr: 0.5 }}
+          >
             {archivos.map((archivo, index) => (
               <Box
                 key={`${archivo.name}-${archivo.size}-${archivo.lastModified}-${index}`}
@@ -131,21 +232,7 @@ export default function ChatInput({
                   minWidth: 0,
                 }}
               >
-                <Box
-                  sx={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 2,
-                    bgcolor: "#eff6ff",
-                    color: "#2563eb",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                  }}
-                >
-                  <InsertDriveFileIcon fontSize="small" />
-                </Box>
+                <MiniaturaSeleccion archivo={archivo} />
 
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                   <Typography
@@ -169,7 +256,7 @@ export default function ChatInput({
                       mt: 0.2,
                     }}
                   >
-                    Archivo listo para enviar · {formatoPeso(archivo.size)}
+                    Listo para enviar · {formatoPeso(archivo.size)}
                   </Typography>
                 </Box>
 
@@ -193,6 +280,18 @@ export default function ChatInput({
               </Box>
             ))}
           </Stack>
+        )}
+
+        {aviso && (
+          <Alert
+            severity="warning"
+            sx={{
+              py: 0.25,
+              "& .MuiAlert-message": { fontSize: 12 },
+            }}
+          >
+            {aviso}
+          </Alert>
         )}
 
         {puedeGestionar && (
@@ -254,7 +353,7 @@ export default function ChatInput({
             minWidth: 0,
           }}
         >
-          <Tooltip title="Adjuntar archivos">
+          <Tooltip title="Adjuntar archivos (cualquier formato)">
             <span>
               <IconButton
                 component="label"
@@ -272,13 +371,7 @@ export default function ChatInput({
               >
                 <AttachFileIcon fontSize="small" />
 
-                <input
-                  hidden
-                  multiple
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip,.exe"
-                  onChange={seleccionarArchivos}
-                />
+                <input hidden multiple type="file" onChange={seleccionarArchivos} />
               </IconButton>
             </span>
           </Tooltip>
@@ -354,6 +447,7 @@ export default function ChatInput({
           }}
         >
           Presiona Enter para enviar. Usa Shift + Enter para salto de línea.
+          Hasta {MAX_ARCHIVOS_POR_MENSAJE} archivos, sin límite de tamaño.
         </Typography>
       </Stack>
     </Paper>

@@ -4,68 +4,28 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import CloudUploadRoundedIcon from "@mui/icons-material/CloudUploadRounded";
 import InsertDriveFileRoundedIcon from "@mui/icons-material/InsertDriveFileRounded";
 import MovieRoundedIcon from "@mui/icons-material/MovieRounded";
+import AudiotrackRoundedIcon from "@mui/icons-material/AudiotrackRounded";
 import PictureAsPdfRoundedIcon from "@mui/icons-material/PictureAsPdfRounded";
 import { useDropzone } from "react-dropzone";
+
+import { excedeLimite, formatoPeso, tipoDeMedia } from "../../modules/tickets/media";
 
 /**
  * Carga de medios para tickets.
  *
- * Valida en el cliente exactamente los formatos y el tamaño que acepta
- * `TicketController@store` (20 MB, imágenes/PDF/Office/TXT/ZIP/video) para
- * evitar que el usuario descubra el rechazo después de enviar.
+ * Acepta cualquier formato: el backend sólo limita el tamaño y guarda todo en
+ * Google Drive a través de MediaStorageService. La validación local replica ese
+ * límite para no descubrir el rechazo después de enviar.
  */
 
-const MEDIA_EXTENSIONES = [
-  "jpg",
-  "jpeg",
-  "png",
-  "webp",
-  "jfif",
-  "pdf",
-  "doc",
-  "docx",
-  "xls",
-  "xlsx",
-  "txt",
-  "zip",
-  "mp4",
-  "mov",
-  "avi",
-  "webm",
-];
+function Miniatura({ archivo }) {
+  const tipo = tipoDeMedia(archivo);
 
-const MEDIA_MAX_MB = 20;
-
-const IMAGENES = ["jpg", "jpeg", "png", "webp", "jfif"];
-const VIDEOS = ["mp4", "mov", "avi", "webm"];
-
-const extensionDe = (nombre = "") => {
-  const partes = nombre.split(".");
-
-  return partes.length > 1 ? partes.pop().toLowerCase() : "";
-};
-
-const tipoDe = (archivo) => {
-  const extension = extensionDe(archivo.name);
-
-  if (IMAGENES.includes(extension)) return "imagen";
-  if (VIDEOS.includes(extension)) return "video";
-  if (extension === "pdf") return "pdf";
-
-  return "archivo";
-};
-
-const formatearPeso = (bytes) => {
-  if (bytes < 1024 * 1024) {
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  }
-
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
-
-function Miniatura({ archivo, tipo }) {
   const url = useMemo(
-    () => (tipo === "imagen" ? URL.createObjectURL(archivo) : null),
+    () =>
+      ["imagen", "video"].includes(tipo) && typeof URL !== "undefined"
+        ? URL.createObjectURL(archivo)
+        : null,
     [archivo, tipo],
   );
 
@@ -101,8 +61,29 @@ function Miniatura({ archivo, tipo }) {
     );
   }
 
+  if (tipo === "video" && url) {
+    return (
+      <Box component="span" sx={{ ...estilo, backgroundColor: "#000000" }}>
+        <Box
+          component="video"
+          src={url}
+          muted
+          playsInline
+          preload="metadata"
+          sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      </Box>
+    );
+  }
+
   const Icono =
-    tipo === "video" ? MovieRoundedIcon : tipo === "pdf" ? PictureAsPdfRoundedIcon : InsertDriveFileRoundedIcon;
+    tipo === "video"
+      ? MovieRoundedIcon
+      : tipo === "audio"
+        ? AudiotrackRoundedIcon
+        : tipo === "pdf"
+          ? PictureAsPdfRoundedIcon
+          : InsertDriveFileRoundedIcon;
 
   return (
     <Box component="span" sx={estilo}>
@@ -112,8 +93,6 @@ function Miniatura({ archivo, tipo }) {
 }
 
 function ArchivoFila({ archivo, onQuitar, disabled }) {
-  const tipo = tipoDe(archivo);
-
   return (
     <Box
       sx={{
@@ -128,14 +107,14 @@ function ArchivoFila({ archivo, onQuitar, disabled }) {
         backgroundColor: "background.paper",
       }}
     >
-      <Miniatura archivo={archivo} tipo={tipo} />
+      <Miniatura archivo={archivo} />
 
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="body2" noWrap title={archivo.name}>
           {archivo.name}
         </Typography>
         <Typography variant="caption" sx={{ color: "text.disabled" }}>
-          {formatearPeso(archivo.size)}
+          {formatoPeso(archivo.size)}
         </Typography>
       </Box>
 
@@ -154,8 +133,7 @@ function ArchivoFila({ archivo, onQuitar, disabled }) {
 export default function MediaUploader({
   archivos = [],
   onChange,
-  maxArchivos = 8,
-  maxMb = MEDIA_MAX_MB,
+  maxArchivos = 10,
   disabled = false,
 }) {
   const [aviso, setAviso] = useState(null);
@@ -165,15 +143,8 @@ export default function MediaUploader({
     const rechazados = [];
 
     recibidos.forEach((archivo) => {
-      const extension = extensionDe(archivo.name);
-
-      if (!MEDIA_EXTENSIONES.includes(extension)) {
-        rechazados.push(`${archivo.name}: formato no permitido`);
-        return;
-      }
-
-      if (archivo.size > maxMb * 1024 * 1024) {
-        rechazados.push(`${archivo.name}: supera ${maxMb} MB`);
+      if (excedeLimite(archivo)) {
+        rechazados.push(`${archivo.name}: supera el límite`);
         return;
       }
 
@@ -241,7 +212,7 @@ export default function MediaUploader({
           Arrastra archivos aquí o haz clic para elegirlos
         </Typography>
         <Typography variant="caption" sx={{ color: "text.disabled" }}>
-          Imágenes, PDF, Word, Excel, TXT, ZIP o video · máximo {maxMb} MB por archivo
+          Cualquier formato y tamaño · se guardan en Drive
         </Typography>
       </Box>
 

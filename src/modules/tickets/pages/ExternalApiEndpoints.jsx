@@ -313,8 +313,8 @@ const endpoints = [
     notes: [
       "external_customer_id es obligatorio para validar la propiedad del ticket.",
       "La API responde 404 si el ticket no pertenece al cliente y 422 si falta external_customer_id.",
-      "Extensiones permitidas: jpg, jpeg, png, webp, pdf, doc, docx, xls, xlsx, txt, zip.",
-      "Tamaño máximo por archivo: 10 MB.",
+      "Cualquier formato de archivo; el límite es de 25 MB por archivo.",
+      "Tamaño máximo por archivo: 25 MB.",
       "Para pruebas en Postman Web puede usarse base64.",
       "Para backend real también puede usarse multipart/form-data con attachments[].",
     ],
