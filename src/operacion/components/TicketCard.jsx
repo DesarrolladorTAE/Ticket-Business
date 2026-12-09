@@ -3,6 +3,7 @@ import { Avatar, AvatarGroup, Box, Tooltip, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 
 import EventRoundedIcon from "@mui/icons-material/EventRounded";
+import PersonOutlineRoundedIcon from "@mui/icons-material/PersonOutlineRounded";
 
 import { PriorityBars, TagChip, fechaCorta, tonoAvatar } from "../ui/kit";
 
@@ -16,6 +17,21 @@ import { PriorityBars, TagChip, fechaCorta, tonoAvatar } from "../ui/kit";
 function TicketCard({ ticket, onAbrir, onPointerDown, arrastrando = false, arrastrable = false }) {
   const etiqueta = ticket.etiquetas?.[0] ?? null;
   const asignados = ticket.asignados ?? (ticket.responsable ? [ticket.responsable] : []);
+
+  /*
+   * Cliente(s) al que va dirigido el ticket. El API devuelve `cliente` y
+   * `clienteId`; se acepta también un arreglo por si el contrato crece.
+   */
+  const clientes = (Array.isArray(ticket.clientes)
+    ? ticket.clientes
+    : [ticket.cliente]
+  )
+    .map((cliente) =>
+      typeof cliente === "string" ? cliente : cliente?.nombre ?? null,
+    )
+    .filter(Boolean);
+
+  const clienteTexto = clientes.length > 0 ? clientes.join(", ") : "Sin cliente";
 
   const abrir = () => onAbrir?.(ticket);
   const conTeclado = (evento) => {
@@ -92,6 +108,36 @@ function TicketCard({ ticket, onAbrir, onPointerDown, arrastrando = false, arras
       >
         {ticket.titulo}
       </Typography>
+
+      <Tooltip title={`Cliente: ${clienteTexto}`}>
+        <Box
+          sx={(theme) => ({
+            display: "flex",
+            alignItems: "center",
+            gap: 0.5,
+            minWidth: 0,
+            color: clientes.length > 0 ? theme.palette.text.secondary : theme.palette.text.disabled,
+            fontSize: "0.6875rem",
+            lineHeight: 1.3,
+          })}
+        >
+          <PersonOutlineRoundedIcon sx={{ fontSize: 13, flexShrink: 0 }} />
+
+          <Typography
+            component="span"
+            sx={{
+              fontSize: "inherit",
+              color: "inherit",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              minWidth: 0,
+            }}
+          >
+            {clienteTexto}
+          </Typography>
+        </Box>
+      </Tooltip>
 
       {etiqueta ? (
         <Box sx={{ display: "flex" }}>
