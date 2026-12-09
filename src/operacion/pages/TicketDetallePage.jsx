@@ -4,10 +4,20 @@ import {
   Avatar,
   Box,
   Button,
+  Checkbox,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   IconButton,
+  List,
+  ListItemButton,
+  ListItemText,
   Menu,
   MenuItem,
+  Radio,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -19,6 +29,7 @@ import { alpha } from "@mui/material/styles";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
+import GroupAddRoundedIcon from "@mui/icons-material/GroupAddRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import AttachFileRoundedIcon from "@mui/icons-material/AttachFileRounded";
 import MoreHorizRoundedIcon from "@mui/icons-material/MoreHorizRounded";
@@ -29,7 +40,7 @@ import { useAuth } from "../../auth/context/AuthContext";
 import {
   agentesDisponibles,
   asignarEtiqueta,
-  asignarResponsable,
+  asignarResponsables,
   cambiarEstadoTicket,
   eliminarTicket,
   enviarMensaje,
@@ -46,7 +57,7 @@ import {
   resolverTicket,
   tomarTicket,
 } from "../services/api";
-import { normalizarRol } from "../services/adapters";
+import { ROLES, normalizarRol } from "../services/adapters";
 import { mensajeError, useAsyncData } from "../hooks/useAsyncData";
 import {
   Aviso,
@@ -184,6 +195,129 @@ function Mensaje({ mensaje }) {
   );
 }
 
+function DialogoAsignar({
+  abierto,
+  onCerrar,
+  usuarios,
+  asignados,
+  ocupado,
+  onGuardar,
+}) {
+  const [busqueda, setBusqueda] = useState("");
+  const [seleccion, setSeleccion] = useState(() =>
+    (asignados ?? []).map((asignado) => Number(asignado.id)),
+  );
+  const [principal, setPrincipal] = useState(() => {
+    const ids = (asignados ?? []).map((asignado) => Number(asignado.id));
+    const elegido = (asignados ?? []).find((asignado) => asignado.principal)?.id;
+
+    return Number(elegido ?? ids[0] ?? 0) || null;
+  });
+
+  const filtrados = usuarios.filter((usuario) => {
+    const texto = `${usuario.name ?? usuario.nombre ?? ""} ${usuario.email ?? ""}`
+      .toLowerCase()
+      .trim();
+
+    return texto.includes(busqueda.trim().toLowerCase());
+  });
+
+  const alternar = (id) => {
+    setSeleccion((actual) => {
+      const existe = actual.includes(id);
+
+      if (existe) {
+        const siguiente = actual.filter((item) => item !== id);
+
+        setPrincipal((actualPrincipal) =>
+          Number(actualPrincipal) === id ? siguiente[0] ?? null : actualPrincipal,
+        );
+
+        return siguiente;
+      }
+
+      setPrincipal((actualPrincipal) => actualPrincipal ?? id);
+
+      return [...actual, id];
+    });
+  };
+
+  return (
+    <Dialog open={abierto} onClose={onCerrar} fullWidth maxWidth="sm">
+      <DialogTitle>Asignar responsables</DialogTitle>
+
+      <DialogContent dividers>
+        <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mb: 1 }}>
+          Puedes asignar a administradores, supervisores y agentes. El principal aparece en el
+          tablero y recibe el aviso por correo.
+        </Typography>
+
+        <TextField
+          size="small"
+          fullWidth
+          placeholder="Buscar por nombre o correo"
+          value={busqueda}
+          onChange={(evento) => setBusqueda(evento.target.value)}
+          sx={{ mb: 1 }}
+        />
+
+        <List dense disablePadding sx={{ maxHeight: 320, overflowY: "auto" }}>
+          {filtrados.length === 0 && (
+            <Typography variant="body2" sx={{ p: 2, color: "text.secondary" }}>
+              Sin usuarios disponibles.
+            </Typography>
+          )}
+
+          {filtrados.map((usuario) => {
+            const id = Number(usuario.id);
+            const marcado = seleccion.includes(id);
+
+            return (
+              <ListItemButton key={id} onClick={() => alternar(id)} sx={{ borderRadius: 1 }}>
+                <Checkbox edge="start" checked={marcado} tabIndex={-1} disableRipple />
+
+                <ListItemText
+                  primary={usuario.name ?? usuario.nombre ?? "Usuario"}
+                  secondary={
+                    ROLES[normalizarRol(usuario.company_role ?? usuario.role)] ?? "Sin rol"
+                  }
+                />
+
+                {marcado && (
+                  <Tooltip title="Responsable principal">
+                    <Radio
+                      checked={Number(principal) === id}
+                      onClick={(evento) => {
+                        evento.stopPropagation();
+                        setPrincipal(id);
+                      }}
+                      size="small"
+                    />
+                  </Tooltip>
+                )}
+              </ListItemButton>
+            );
+          })}
+        </List>
+      </DialogContent>
+
+      <DialogActions>
+        <Button onClick={onCerrar} disabled={ocupado}>
+          Cancelar
+        </Button>
+
+        <Button
+          variant="contained"
+          disabled={ocupado || seleccion.length === 0}
+          onClick={() => onGuardar(seleccion, principal)}
+        >
+          Guardar
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 /** Detalle del ticket: mensajes, estado, responsable y etiquetas reales. */
 export default function TicketDetallePage() {
   const { id } = useParams();
@@ -194,7 +328,7 @@ export default function TicketDetallePage() {
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(null);
   const [menuEstado, setMenuEstado] = useState(null);
-  const [menuResponsable, setMenuResponsable] = useState(null);
+  const [dialogoAsignar, setDialogoAsignar] = useState(false);
   const [menuEtiquetas, setMenuEtiquetas] = useState(null);
   const [menuAcciones, setMenuAcciones] = useState(null);
   const [confirmarBorrado, setConfirmarBorrado] = useState(false);
@@ -231,8 +365,12 @@ export default function TicketDetallePage() {
       await accion();
       if (mensajeExito) setAviso(mensajeExito);
       recargar();
+
+      return true;
     } catch (fallo) {
       setAviso(mensajeError(fallo, "La acción no se pudo completar."));
+
+      return false;
     } finally {
       setOcupado(false);
     }
@@ -271,6 +409,22 @@ export default function TicketDetallePage() {
   const cerrado = /resuelt|cerrad|finaliz/i.test(ticket.estado);
   const esResponsable = Number(ticket.responsableId) === Number(user?.id);
 
+  const asignados = ticket.asignados ?? [];
+  const asignadosOrdenados = [...asignados].sort(
+    (a, b) => Number(b.principal) - Number(a.principal),
+  );
+
+  const abrirAsignacion = () => setDialogoAsignar(true);
+
+  const guardarAsignacion = async (ids, principalId) => {
+    const guardado = await ejecutar(
+      () => asignarResponsables(id, ids, principalId),
+      ids.length === 1 ? "Responsable asignado." : "Responsables asignados.",
+    );
+
+    if (guardado) setDialogoAsignar(false);
+  };
+
   return (
     <Box sx={{ height: "100%", overflowY: "auto", px: 3, py: 2.5 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
@@ -295,6 +449,18 @@ export default function TicketDetallePage() {
         </Box>
 
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+          {gestiona && !cerrado && (
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<GroupAddRoundedIcon />}
+              disabled={ocupado}
+              onClick={abrirAsignacion}
+            >
+              Asignar
+            </Button>
+          )}
+
           {!ticket.responsable && rol === "agent" && (
             <Button variant="outlined" size="small" disabled={ocupado} onClick={() => ejecutar(() => tomarTicket(id))}>
               Tomar ticket
@@ -453,20 +619,35 @@ export default function TicketDetallePage() {
             </Typography>
             <Box sx={{ display: "grid", gap: 1.5 }}>
               <Campo etiqueta="Responsable">
-                <Box
-                  component="button"
-                  type="button"
-                  disabled={!gestiona}
-                  onClick={(evento) => gestiona && setMenuResponsable(evento.currentTarget)}
-                  sx={{
-                    border: "none",
-                    background: "transparent",
-                    p: 0,
-                    cursor: gestiona ? "pointer" : "default",
-                    textAlign: "left",
-                  }}
-                >
-                  <UserChip persona={ticket.responsable} tamano={24} />
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, alignItems: "center" }}>
+                  {asignadosOrdenados.length === 0 && (
+                    <Typography variant="caption" sx={{ color: "text.disabled" }}>
+                      Sin asignar
+                    </Typography>
+                  )}
+
+                  {asignadosOrdenados.map((asignado) => (
+                    <Box
+                      key={asignado.id}
+                      sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}
+                    >
+                      <UserChip persona={asignado} tamano={24} />
+
+                      {asignado.principal && (
+                        <Chip
+                          label="Principal"
+                          size="small"
+                          sx={{ height: 18, fontSize: "0.625rem" }}
+                        />
+                      )}
+                    </Box>
+                  ))}
+
+                  {gestiona && (
+                    <Button size="small" onClick={abrirAsignacion} sx={{ minWidth: 0 }}>
+                      {asignadosOrdenados.length > 0 ? "Editar" : "Asignar"}
+                    </Button>
+                  )}
                 </Box>
               </Campo>
 
@@ -635,6 +816,17 @@ export default function TicketDetallePage() {
         </Box>
       </Box>
 
+      {dialogoAsignar && (
+        <DialogoAsignar
+          abierto={dialogoAsignar}
+          onCerrar={() => setDialogoAsignar(false)}
+          usuarios={agentes}
+          asignados={asignados}
+          ocupado={ocupado}
+          onGuardar={guardarAsignacion}
+        />
+      )}
+
       <Menu anchorEl={menuEstado} open={Boolean(menuEstado)} onClose={() => setMenuEstado(null)}>
         {estados.map((estado) => (
           <MenuItem
@@ -646,22 +838,6 @@ export default function TicketDetallePage() {
             }}
           >
             <StatusPill nombre={estado.nombre} color={estado.color} compacto />
-          </MenuItem>
-        ))}
-      </Menu>
-
-      <Menu anchorEl={menuResponsable} open={Boolean(menuResponsable)} onClose={() => setMenuResponsable(null)}>
-        {agentes.length === 0 && <MenuItem disabled>Sin agentes disponibles</MenuItem>}
-        {agentes.map((agente) => (
-          <MenuItem
-            key={agente.id}
-            selected={agente.id === ticket.responsableId}
-            onClick={() => {
-              setMenuResponsable(null);
-              ejecutar(() => asignarResponsable(id, agente.id));
-            }}
-          >
-            {agente.name ?? agente.nombre} {agente.apellido_paterno ?? ""}
           </MenuItem>
         ))}
       </Menu>

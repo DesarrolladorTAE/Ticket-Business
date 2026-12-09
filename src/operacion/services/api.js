@@ -84,13 +84,18 @@ export const cambiarEstadoTicket = async (id, statusId, position, feedback) => {
   return normalizarTicket(extraer(respuesta));
 };
 
-export const asignarResponsable = async (id, responsableId) => {
-  const respuesta = await http.patch(`/tickets/${id}/assign-responsible`, {
-    responsable_id: responsableId,
-  });
+export const asignarResponsables = async (id, userIds, principalId = null) => {
+  const payload = { user_ids: userIds };
+
+  if (principalId) payload.principal_id = principalId;
+
+  const respuesta = await http.patch(`/tickets/${id}/assign-responsible`, payload);
 
   return normalizarTicket(extraer(respuesta));
 };
+
+export const asignarResponsable = (id, responsableId) =>
+  asignarResponsables(id, [responsableId], responsableId);
 
 export const tomarTicket = (id) => http.post(`/tickets/${id}/take`);
 export const resolverTicket = (id) => http.post(`/tickets/${id}/resolve`);

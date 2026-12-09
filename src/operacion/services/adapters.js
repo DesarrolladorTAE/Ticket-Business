@@ -83,6 +83,19 @@ export const normalizarTicket = (crudo) => {
   const estado = crudo.status ?? null;
   const prioridad = crudo.priority ?? null;
 
+  const asignados = (Array.isArray(crudo.assignees) ? crudo.assignees : [])
+    .map((asignado) => ({
+      ...persona({
+        id: asignado.id,
+        name: asignado.name ?? asignado.nombre,
+        email: asignado.email,
+      }),
+      principal: Boolean(asignado.principal),
+    }))
+    .filter(Boolean);
+
+  const principal = asignados.find((asignado) => asignado.principal) ?? asignados[0] ?? null;
+
   return {
     id: crudo.id,
     folio: crudo.folio,
@@ -110,9 +123,11 @@ export const normalizarTicket = (crudo) => {
 
     creador: persona(crudo.user),
 
-    responsableId: crudo.responsable?.id ?? crudo.responsable_id ?? null,
+    responsableId:
+      crudo.responsable?.id ?? crudo.responsable_id ?? principal?.id ?? null,
     oculto: Boolean(crudo.muted),
-    responsable: persona(crudo.responsable),
+    responsable: persona(crudo.responsable) ?? principal,
+    asignados,
 
     etiquetas: Array.isArray(crudo.tags) ? crudo.tags : [],
     adjuntos: Array.isArray(crudo.attachments) ? crudo.attachments : [],

@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Avatar, Box, Tooltip, Typography } from "@mui/material";
+import { Avatar, AvatarGroup, Box, Tooltip, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 
 import EventRoundedIcon from "@mui/icons-material/EventRounded";
@@ -15,6 +15,7 @@ import { PriorityBars, TagChip, fechaCorta, tonoAvatar } from "../ui/kit";
  */
 function TicketCard({ ticket, onAbrir, onPointerDown, arrastrando = false, arrastrable = false }) {
   const etiqueta = ticket.etiquetas?.[0] ?? null;
+  const asignados = ticket.asignados ?? (ticket.responsable ? [ticket.responsable] : []);
 
   const abrir = () => onAbrir?.(ticket);
   const conTeclado = (evento) => {
@@ -129,25 +130,48 @@ function TicketCard({ ticket, onAbrir, onPointerDown, arrastrando = false, arras
           </Box>
         </Tooltip>
 
-        <Tooltip title={ticket.responsable ? ticket.responsable.nombre : "Sin responsable"}>
-          <Avatar
-            src={ticket.responsable?.avatar || undefined}
-            alt={ticket.responsable?.nombre ?? "Sin responsable"}
-            sx={(theme) => {
-              const tono = tonoAvatar(ticket.responsable?.id);
-
-              return {
+        <Tooltip
+          title={
+            asignados.length > 0
+              ? asignados.map((asignado) => asignado.nombre).join(", ")
+              : "Sin responsable"
+          }
+        >
+          <AvatarGroup
+            max={2}
+            total={asignados.length}
+            sx={{
+              "& .MuiAvatar-root": {
                 width: 24,
                 height: 24,
                 fontSize: "0.625rem",
                 fontWeight: 600,
-                backgroundColor: theme.palette.soft[tono].bg,
-                color: theme.palette.soft[tono].fg,
-              };
+                borderColor: "background.paper",
+              },
             }}
           >
-            {ticket.responsable?.iniciales ?? "—"}
-          </Avatar>
+            {asignados.map((asignado) => (
+              <Avatar
+                key={asignado.id}
+                src={asignado.avatar || undefined}
+                alt={asignado.nombre ?? "Usuario"}
+                sx={(theme) => {
+                  const tono = tonoAvatar(asignado.id);
+
+                  return {
+                    backgroundColor: theme.palette.soft[tono].bg,
+                    color: theme.palette.soft[tono].fg,
+                  };
+                }}
+              >
+                {asignado.iniciales ?? "—"}
+              </Avatar>
+            ))}
+
+            {asignados.length === 0 && (
+              <Avatar sx={{ fontSize: "0.625rem" }}>—</Avatar>
+            )}
+          </AvatarGroup>
         </Tooltip>
       </Box>
     </Box>
