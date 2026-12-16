@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 
 import axiosCliente from "../../../services/axiosCliente";
 import { API_BASE_URL } from "../../../config/api";
+import Markdown from "../../../components/Markdown";
 
 import {
   Alert,
@@ -1149,17 +1150,16 @@ export default function TicketCompartido() {
                   Descripción
                 </Typography>
 
-                <Typography
-                  variant="body2"
+                <Markdown
                   sx={{
                     mt: 0.5,
+                    fontSize: "0.875rem",
                     color: "#334155",
-                    whiteSpace: "pre-wrap",
                     lineHeight: 1.7,
                   }}
                 >
                   {ticket.descripcion || "Sin descripción"}
-                </Typography>
+                </Markdown>
               </Box>
             </Stack>
           </Paper>

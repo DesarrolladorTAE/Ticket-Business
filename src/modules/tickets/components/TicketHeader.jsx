@@ -10,6 +10,8 @@ import {
   Typography,
 } from "@mui/material";
 
+import Markdown from "../../../components/Markdown";
+
 export default function TicketHeader({
   ticket,
   estados,
@@ -272,18 +274,17 @@ export default function TicketHeader({
                   pr: 1,
                 }}
               >
-                <Typography
+                <Markdown
                   sx={{
                     fontSize: { xs: 13.2, sm: 14 },
                     lineHeight: 1.6,
-                    whiteSpace: "pre-line",
                     color: "#111827",
                     wordBreak: "break-word",
                     overflowWrap: "anywhere",
                   }}
                 >
                   {ticket?.descripcion || "Sin descripción"}
-                </Typography>
+                </Markdown>
               </Box>
             </Box>
         </Stack>

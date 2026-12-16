@@ -26,6 +26,7 @@ import {
 } from "../services/api";
 import { mensajeError } from "../hooks/useAsyncData";
 import { Aviso, SelectBuscable } from "../ui/kit";
+import DescripcionConVista from "./DescripcionConVista";
 import MediaUploader from "./MediaUploader";
 
 const enDosSemanas = () => {
@@ -291,13 +292,12 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
               inputProps={{ maxLength: 200 }}
             />
 
-            <TextField
-              label="Descripción"
-              size="small"
-              multiline
-              minRows={3}
-              value={formulario.descripcion}
+            <DescripcionConVista
+              valor={formulario.descripcion}
               onChange={actualizar("descripcion")}
+              minRows={3}
+              limite={4000}
+              ayuda="Puedes usar Markdown: **negritas**, listas con guiones y enlaces."
             />
           </>
         ) : (
@@ -366,13 +366,13 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
                   inputProps={{ maxLength: 200 }}
                 />
 
-                <TextField
-                  label="Descripción"
-                  size="small"
-                  multiline
-                  minRows={6}
-                  value={formulario.descripcion}
+                <DescripcionConVista
+                  valor={formulario.descripcion}
                   onChange={actualizar("descripcion")}
+                  etiqueta="Descripción del borrador"
+                  minRows={8}
+                  limite={4000}
+                  ayuda="Revisa la vista previa: así lo verá quien atienda el ticket."
                 />
 
                 {resumenIa && (

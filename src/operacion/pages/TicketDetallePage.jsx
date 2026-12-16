@@ -61,6 +61,7 @@ import {
 import { ROLES, normalizarRol } from "../services/adapters";
 import { mensajeError, useAsyncData } from "../hooks/useAsyncData";
 import MediaUploader from "../components/MediaUploader";
+import Markdown from "../../components/Markdown";
 import { tipoDeMedia } from "../../modules/tickets/media";
 import {
   Aviso,
@@ -157,12 +158,9 @@ function Mensaje({ mensaje }) {
           </Box>
         </Box>
 
-        <Typography
-          variant="body2"
-          sx={{ mt: 0.5, whiteSpace: "pre-wrap", color: mensaje.esSistema ? "text.secondary" : "text.primary" }}
-        >
+        <Markdown sx={{ mt: 0.5, color: mensaje.esSistema ? "text.secondary" : "text.primary" }}>
           {mensaje.mensaje}
-        </Typography>
+        </Markdown>
 
         {mensaje.adjuntos.length > 0 && (
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 0.75 }}>
@@ -648,9 +646,13 @@ export default function TicketDetallePage() {
             <Typography variant="overline" sx={{ color: "text.disabled" }}>
               Descripción
             </Typography>
-            <Typography variant="body2" sx={{ mt: 0.75, whiteSpace: "pre-wrap" }}>
-              {ticket.descripcion || "Sin descripción."}
-            </Typography>
+            {ticket.descripcion?.trim() ? (
+              <Markdown sx={{ mt: 0.75 }}>{ticket.descripcion}</Markdown>
+            ) : (
+              <Typography variant="body2" sx={{ mt: 0.75, color: "text.disabled" }}>
+                Sin descripción.
+              </Typography>
+            )}
           </Panel>
 
           <Panel sinPadding>
