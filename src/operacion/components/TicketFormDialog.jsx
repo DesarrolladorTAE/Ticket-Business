@@ -26,6 +26,7 @@ import {
 } from "../services/api";
 import { mensajeError } from "../hooks/useAsyncData";
 import { Aviso, SelectBuscable } from "../ui/kit";
+import BotonCopiarMarkdown from "./BotonCopiarMarkdown";
 import DescripcionConVista from "./DescripcionConVista";
 import MediaUploader from "./MediaUploader";
 
@@ -353,9 +354,15 @@ export default function TicketFormDialog({ abierto, onCerrar, onCreado }) {
                   <Typography variant="overline" sx={{ color: "text.disabled" }}>
                     Borrador editable
                   </Typography>
-                  <Typography variant="caption" sx={{ color: "text.disabled" }}>
-                    Revísalo antes de crear
-                  </Typography>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <Typography variant="caption" sx={{ color: "text.disabled" }}>
+                      Revísalo antes de crear
+                    </Typography>
+                    <BotonCopiarMarkdown
+                      contenido={`# ${formulario.titulo || "Borrador de ticket"}\n\n${formulario.descripcion || ""}`.trimEnd() + "\n"}
+                      disabled={!formulario.descripcion?.trim()}
+                    />
+                  </Box>
                 </Box>
 
                 <TextField

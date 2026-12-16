@@ -61,6 +61,8 @@ import {
 import { ROLES, normalizarRol } from "../services/adapters";
 import { mensajeError, useAsyncData } from "../hooks/useAsyncData";
 import MediaUploader from "../components/MediaUploader";
+import BotonCopiarMarkdown from "../components/BotonCopiarMarkdown";
+import { construirMarkdownTicket } from "../services/markdownTicket";
 import Markdown from "../../components/Markdown";
 import { tipoDeMedia } from "../../modules/tickets/media";
 import {
@@ -643,9 +645,12 @@ export default function TicketDetallePage() {
       >
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
           <Panel>
-            <Typography variant="overline" sx={{ color: "text.disabled" }}>
-              Descripción
-            </Typography>
+            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
+              <Typography variant="overline" sx={{ color: "text.disabled" }}>
+                Descripción
+              </Typography>
+              <BotonCopiarMarkdown contenido={construirMarkdownTicket(ticket)} disabled={!ticket.descripcion?.trim()} />
+            </Box>
             {ticket.descripcion?.trim() ? (
               <Markdown sx={{ mt: 0.75 }}>{ticket.descripcion}</Markdown>
             ) : (
