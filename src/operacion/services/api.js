@@ -57,8 +57,36 @@ export const crearTicket = async (formData) => {
  * lo estructura con el gestor de IA. No crea nada: devuelve un borrador
  * editable para revisarlo en el formulario.
  */
+/** Corte del navegador para el asistente; queda por debajo del 504 del proxy. */
+const ESPERA_MAXIMA_IA = 50000;
+
+/**
+ * Traduce el fallo del asistente a algo que la persona pueda accionar.
+ * Un 504 de Nginx llega sin cabeceras CORS, así que el navegador lo reporta
+ * como "Network Error" y no como respuesta HTTP: ambos casos son el mismo.
+ */
+const mensajeAsistente = (fallo) => {
+  const estado = fallo?.response?.status;
+  const mensajeServidor = fallo?.response?.data?.message;
+  const sinRespuesta =
+    !fallo?.response || fallo?.message === "Network Error" || fallo?.code === "ERR_NETWORK";
+
+  if (fallo?.code === "ECONNABORTED" || estado === 504 || sinRespuesta) {
+    return "El asistente tardó más de lo permitido y el servidor cortó la conexión. Tu texto sigue ahí: intenta de nuevo en unos segundos o cambia a Formulario para escribirlo a mano.";
+  }
+
+  return mensajeServidor ?? "No fue posible ordenar el texto. Intenta de nuevo.";
+};
+
 export const mejorarTicketConIa = async (texto) => {
-  const respuesta = await http.post("/ai/tickets/draft", { texto });
+  let respuesta;
+
+  try {
+    respuesta = await http.post("/ai/tickets/draft", { texto }, { timeout: ESPERA_MAXIMA_IA });
+  } catch (fallo) {
+    throw new Error(mensajeAsistente(fallo), { cause: fallo });
+  }
+
   const datos = extraer(respuesta) ?? {};
 
   return {
