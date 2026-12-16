@@ -37,7 +37,7 @@ const copiarAlPortapapeles = async (contenido) => {
   }
 };
 
-export default function BotonCopiarMarkdown({ contenido, etiqueta = "Copiar MD", disabled = false, sx = {} }) {
+export default function BotonCopiarMarkdown({ contenido, resolverContenido, etiqueta = "Copiar MD", disabled = false, sx = {} }) {
   const [estado, setEstado] = useState("listo");
   const temporizador = useRef(null);
 
@@ -45,9 +45,25 @@ export default function BotonCopiarMarkdown({ contenido, etiqueta = "Copiar MD",
 
   const manejarClic = async () => {
     clearTimeout(temporizador.current);
+    setEstado("preparando");
+
+    let texto = String(contenido ?? "");
+
+    /*
+     * `resolverContenido` pide enlaces frescos (los del panel vencen en 30
+     * minutos). Si esa llamada falla, se copia igual lo que ya está en
+     * pantalla: es mejor un enlace corto que ningún Markdown.
+     */
+    if (typeof resolverContenido === "function") {
+      try {
+        texto = String((await resolverContenido()) ?? texto);
+      } catch {
+        texto = String(contenido ?? "");
+      }
+    }
 
     try {
-      await copiarAlPortapapeles(String(contenido ?? ""));
+      await copiarAlPortapapeles(texto);
       setEstado("copiado");
     } catch {
       setEstado("error");
@@ -58,6 +74,7 @@ export default function BotonCopiarMarkdown({ contenido, etiqueta = "Copiar MD",
 
   const apariencia = {
     listo: { texto: etiqueta, Icono: ContentCopyRoundedIcon, color: "text.secondary" },
+    preparando: { texto: "Preparando…", Icono: ContentCopyRoundedIcon, color: "text.disabled" },
     copiado: { texto: "Copiado", Icono: CheckRoundedIcon, color: "success.main" },
     error: { texto: "No se pudo copiar", Icono: ErrorOutlineRoundedIcon, color: "error.main" },
   }[estado];

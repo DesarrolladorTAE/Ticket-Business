@@ -42,6 +42,20 @@ export const obtenerTicket = async (id) => {
   return normalizarTicket(extraer(respuesta));
 };
 
+/**
+ * Enlaces de los medios del ticket con vigencia de un día, para el Markdown
+ * que se copia a un agente de IA.
+ */
+export const listarMediosTicket = async (folio) => {
+  const respuesta = await http.get(`/tickets/${folio}/media-links`);
+  const filas = extraerLista(respuesta);
+
+  return filas.map((fila) => ({
+    nombre_archivo: fila.nombre_archivo ?? fila.nombre ?? "Adjunto",
+    url: fila.url ?? fila.download_url ?? "",
+  }));
+};
+
 export const crearTicket = async (formData) => {
   const respuesta = await http.post("/tickets", formData, {
     headers: { "Content-Type": "multipart/form-data" },

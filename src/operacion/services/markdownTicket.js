@@ -9,7 +9,32 @@
  */
 const texto = (valor) => (valor === null || valor === undefined ? "" : String(valor).trim());
 
-export function construirMarkdownTicket(ticket = {}) {
+/** Los adjuntos llegan con distinto nombre de campo según el origen. */
+const nombreDeAdjunto = (adjunto, indice) =>
+  texto(adjunto?.nombre_archivo ?? adjunto?.nombre ?? adjunto?.archivo ?? adjunto?.file_name) || `Adjunto ${indice + 1}`;
+
+const urlDeAdjunto = (adjunto) => texto(adjunto?.url ?? adjunto?.download_url);
+
+const listarMedios = (adjuntos) => {
+  const vistos = new Set();
+  const medios = [];
+
+  (Array.isArray(adjuntos) ? adjuntos : []).forEach((adjunto, indice) => {
+    const url = urlDeAdjunto(adjunto);
+
+    // Un medio sin URL no le sirve al agente: no hay nada que abrir.
+    if (!url || vistos.has(url)) {
+      return;
+    }
+
+    vistos.add(url);
+    medios.push({ nombre: nombreDeAdjunto(adjunto, indice), url });
+  });
+
+  return medios;
+};
+
+export function construirMarkdownTicket(ticket = {}, mensajes = []) {
   const titulo = texto(ticket.titulo) || texto(ticket.folio) || "Ticket";
   const lineas = [`# ${titulo}`, ""];
 
@@ -29,6 +54,25 @@ export function construirMarkdownTicket(ticket = {}) {
   }
 
   lineas.push(texto(ticket.descripcion) || "_Sin descripción._");
+
+  /*
+   * Los medios van al final y con URL absoluta: el agente que reciba este
+   * Markdown no tiene sesión en el panel, así que un enlace relativo no le
+   * sirve. Se incluyen los del ticket y los de toda la conversación, sin
+   * repetir la misma URL.
+   */
+  const medios = listarMedios([
+    ...(Array.isArray(ticket.adjuntos) ? ticket.adjuntos : []),
+    ...(Array.isArray(mensajes) ? mensajes.flatMap((mensaje) => (Array.isArray(mensaje?.adjuntos) ? mensaje.adjuntos : [])) : []),
+  ]);
+
+  if (medios.length > 0) {
+    lineas.push("", `**Medios adjuntos (${medios.length}):**`, "");
+
+    medios.forEach((medio) => {
+      lineas.push(`- ${medio.nombre} — ${medio.url}`);
+    });
+  }
 
   return `${lineas.join("\n").trim()}\n`;
 }

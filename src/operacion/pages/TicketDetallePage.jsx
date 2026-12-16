@@ -47,6 +47,7 @@ import {
   listarEstados,
   listarEtiquetas,
   listarEtiquetasDeTicket,
+  listarMediosTicket,
   liberarTicket,
   ocultarTicket,
   restaurarTicket,
@@ -649,7 +650,19 @@ export default function TicketDetallePage() {
               <Typography variant="overline" sx={{ color: "text.disabled" }}>
                 Descripción
               </Typography>
-              <BotonCopiarMarkdown contenido={construirMarkdownTicket(ticket)} disabled={!ticket.descripcion?.trim()} />
+              <BotonCopiarMarkdown
+                contenido={construirMarkdownTicket(ticket, mensajes)}
+                disabled={!ticket.descripcion?.trim()}
+                resolverContenido={async () => {
+                  // Enlaces de un día para que sirvan cuando el Markdown se
+                  // pegue en el agente, no los 30 minutos del panel.
+                  const medios = await listarMediosTicket(ticket.folio);
+
+                  // El endpoint ya devuelve los adjuntos del ticket y de sus
+                  // mensajes: no se pasan los mensajes para no duplicarlos.
+                  return construirMarkdownTicket({ ...ticket, adjuntos: medios });
+                }}
+              />
             </Box>
             {ticket.descripcion?.trim() ? (
               <Markdown sx={{ mt: 0.75 }}>{ticket.descripcion}</Markdown>
