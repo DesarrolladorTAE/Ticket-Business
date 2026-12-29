@@ -1,13 +1,16 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { Box, Button, Chip, IconButton, MenuItem, Skeleton, TextField, Tooltip, Typography } from "@mui/material";
+import { Box, Button, Chip, IconButton, Menu, MenuItem, Skeleton, Tooltip, Typography } from "@mui/material";
 import { keyframes } from "@emotion/react";
 import { alpha } from "@mui/material/styles";
 
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
+import FilterListRoundedIcon from "@mui/icons-material/FilterListRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
+import SortByAlphaRoundedIcon from "@mui/icons-material/SortByAlphaRounded";
+import SwapVertRoundedIcon from "@mui/icons-material/SwapVertRounded";
 
 import { useAuth } from "../../auth/context/AuthContext";
 import { normalizarRol } from "../services/adapters";
@@ -58,7 +61,29 @@ const VIGENCIA_ESTADOS = {
   finalizadas: ["finalized"],
 };
 
-const PREFERENCIAS_INICIALES = { vigencia: "todas", orden: "manual" };
+/** Valores por omisión de una columna sin preferencia guardada. */
+const PREFERENCIAS_COLUMNA = { orden: "manual", vigencia: "todas" };
+
+/** Descarta valores desconocidos que lleguen del servidor o de una versión vieja. */
+const depurarPreferencias = (columnas) => {
+  const resultado = {};
+
+  Object.entries(columnas ?? {}).forEach(([clave, valor]) => {
+    if (!valor || typeof valor !== "object") return;
+
+    resultado[String(clave)] = {
+      orden: ORDENES.some((opcion) => opcion.valor === valor.orden)
+        ? valor.orden
+        : PREFERENCIAS_COLUMNA.orden,
+
+      vigencia: VIGENCIAS.some((opcion) => opcion.valor === valor.vigencia)
+        ? valor.vigencia
+        : PREFERENCIAS_COLUMNA.vigencia,
+    };
+  });
+
+  return resultado;
+};
 
 const normalizar = (valor) =>
   String(valor ?? "")
@@ -94,7 +119,7 @@ const cargarTablero = async () => {
     tickets,
     columnas,
     agentes,
-    preferencias: { ...PREFERENCIAS_INICIALES, ...(perfil?.board_preferences ?? {}) },
+    preferencias: depurarPreferencias(perfil?.board_preferences?.columnas),
   };
 };
 
@@ -124,7 +149,11 @@ function Columna({
   ticketArrastradoId,
   destacado,
   huecoAlFinal,
+  preferencia,
+  onCambiarOrden,
+  onCambiarVigencia,
 }) {
+  const [anclaVigencia, setAnclaVigencia] = useState(null);
   const visibles = tickets.slice(0, LIMITE_POR_COLUMNA);
   // La tarjeta que se arrastra sale de la lista: su hueco ocupa el lugar y el
   // índice visible coincide con el índice que se persiste.
@@ -139,6 +168,16 @@ function Columna({
   const indiceHueco = huecoAlFinal
     ? visiblesRender.length
     : Math.max(0, Math.min(indiceFantasma ?? 0, visiblesRender.length));
+
+  const ordenActivo = preferencia?.orden ?? PREFERENCIAS_COLUMNA.orden;
+  const vigenciaActiva = preferencia?.vigencia ?? PREFERENCIAS_COLUMNA.vigencia;
+  const etiquetaOrden = ORDENES.find((opcion) => opcion.valor === ordenActivo)?.etiqueta ?? "Orden manual";
+  const etiquetaVigencia =
+    VIGENCIAS.find((opcion) => opcion.valor === vigenciaActiva)?.etiqueta ?? "Todas las vigencias";
+  const siguienteOrden =
+    ORDENES[(ORDENES.findIndex((opcion) => opcion.valor === ordenActivo) + 1) % ORDENES.length];
+  const filtraVigencia = vigenciaActiva !== "todas";
+  const ordenaAlfabetico = ordenActivo !== "manual";
 
   const hueco = (
     <Box
@@ -209,21 +248,84 @@ function Columna({
           {total}
         </Box>
 
-        {vencidos > 0 && (
-          <Typography
-            variant="caption"
-            sx={(theme) => ({
-              ml: "auto",
-              color: theme.palette.priority.urgente.main,
-              display: "flex",
-              alignItems: "center",
-              gap: 0.375,
-            })}
+        <Box sx={{ ml: "auto", display: "flex", alignItems: "center", gap: 0.125 }}>
+          <Tooltip title={`${etiquetaOrden} · clic para ${siguienteOrden.etiqueta}`}>
+            <IconButton
+              size="small"
+              aria-label={`Orden de la columna ${columna.nombre}: ${etiquetaOrden}. Cambiar a ${siguienteOrden.etiqueta}`}
+              aria-pressed={ordenaAlfabetico}
+              onClick={() => onCambiarOrden(siguienteOrden.valor)}
+              sx={(theme) => ({
+                p: 0.25,
+                color: ordenaAlfabetico ? theme.palette.primary.main : theme.palette.text.disabled,
+                "&:hover": { color: theme.palette.primary.main },
+              })}
+            >
+              {ordenaAlfabetico ? (
+                <SortByAlphaRoundedIcon
+                  sx={{ fontSize: 15, transform: ordenActivo === "alfabetico_desc" ? "scaleX(-1)" : "none" }}
+                />
+              ) : (
+                <SwapVertRoundedIcon sx={{ fontSize: 15 }} />
+              )}
+            </IconButton>
+          </Tooltip>
+
+          <Tooltip title={`Vigencia: ${etiquetaVigencia}`}>
+            <IconButton
+              size="small"
+              aria-label={`Vigencia de la columna ${columna.nombre}: ${etiquetaVigencia}`}
+              aria-haspopup="menu"
+              aria-pressed={filtraVigencia}
+              onClick={(evento) => setAnclaVigencia(evento.currentTarget)}
+              sx={(theme) => ({
+                p: 0.25,
+                color: filtraVigencia ? theme.palette.primary.main : theme.palette.text.disabled,
+                "&:hover": { color: theme.palette.primary.main },
+              })}
+            >
+              <FilterListRoundedIcon sx={{ fontSize: 15 }} />
+            </IconButton>
+          </Tooltip>
+
+          <Menu
+            anchorEl={anclaVigencia}
+            open={Boolean(anclaVigencia)}
+            onClose={() => setAnclaVigencia(null)}
+            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+            transformOrigin={{ vertical: "top", horizontal: "right" }}
+            slotProps={{ list: { dense: true, sx: { minWidth: 190 } } }}
           >
-            <ScheduleRoundedIcon sx={{ fontSize: 12 }} />
-            {vencidos}
-          </Typography>
-        )}
+            {VIGENCIAS.map((opcion) => (
+              <MenuItem
+                key={opcion.valor}
+                selected={opcion.valor === vigenciaActiva}
+                onClick={() => {
+                  onCambiarVigencia(opcion.valor);
+                  setAnclaVigencia(null);
+                }}
+              >
+                {opcion.etiqueta}
+              </MenuItem>
+            ))}
+          </Menu>
+
+          {vencidos > 0 && (
+            <Typography
+              variant="caption"
+              sx={(theme) => ({
+                ml: 0.5,
+                color: theme.palette.priority.urgente.main,
+                display: "flex",
+                alignItems: "center",
+                gap: 0.375,
+              })}
+            >
+              <ScheduleRoundedIcon sx={{ fontSize: 12 }} />
+              {vencidos}
+            </Typography>
+          )}
+        </Box>
       </Box>
 
       <Box
@@ -287,7 +389,7 @@ function Columna({
             }}
           >
             <Typography variant="caption" sx={{ color: "text.disabled" }}>
-              Sin tickets
+              {filtraVigencia ? "Sin tickets con esta vigencia" : "Sin tickets"}
             </Typography>
           </Box>
         )}
@@ -309,8 +411,7 @@ export default function TableroPage() {
   const [busqueda, setBusqueda] = useState("");
   const [responsable, setResponsable] = useState(null);
   const [ocultarSinAsignar, setOcultarSinAsignar] = useState(false);
-  const [vigencia, setVigencia] = useState(PREFERENCIAS_INICIALES.vigencia);
-  const [orden, setOrden] = useState(PREFERENCIAS_INICIALES.orden);
+  const [preferencias, setPreferencias] = useState({});
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
   const [overrides, setOverrides] = useState({});
   const [aviso, setAviso] = useState(null);
@@ -340,46 +441,47 @@ export default function TableroPage() {
     [tickets],
   );
 
+  // Cada columna tiene su propio orden y su propia vigencia; lo que no está
+  // guardado cae en los valores por omisión.
+  const preferenciaColumna = (columnaId) => ({
+    ...PREFERENCIAS_COLUMNA,
+    ...(preferencias[String(columnaId)] ?? {}),
+  });
+
   // La preferencia guardada se aplica una sola vez, cuando llega la carga
   // inicial; después manda lo que el usuario elige en pantalla.
   useEffect(() => {
     if (!datos || preferenciasAplicadas.current) return;
 
     preferenciasAplicadas.current = true;
-
-    const guardadas = datos.preferencias ?? PREFERENCIAS_INICIALES;
-    const vigenciaValida = VIGENCIAS.some((opcion) => opcion.valor === guardadas.vigencia);
-    const ordenValido = ORDENES.some((opcion) => opcion.valor === guardadas.orden);
-
-    setVigencia(vigenciaValida ? guardadas.vigencia : PREFERENCIAS_INICIALES.vigencia);
-    setOrden(ordenValido ? guardadas.orden : PREFERENCIAS_INICIALES.orden);
+    setPreferencias(datos.preferencias ?? {});
   }, [datos]);
 
-  const guardarPreferencia = async (cambio) => {
-    const previo = { vigencia, orden };
-    const siguiente = { ...previo, ...cambio };
+  const cambiarPreferenciaColumna = async (columnaId, cambio) => {
+    const clave = String(columnaId);
+    const previo = preferencias;
+    const siguiente = {
+      ...preferencias,
+      [clave]: { ...preferenciaColumna(columnaId), ...cambio },
+    };
 
-    setVigencia(siguiente.vigencia);
-    setOrden(siguiente.orden);
+    setPreferencias(siguiente);
     setAviso(null);
 
     try {
-      await actualizarPreferenciasTablero(siguiente);
+      await actualizarPreferenciasTablero({ columnas: siguiente });
     } catch (fallo) {
-      setVigencia(previo.vigencia);
-      setOrden(previo.orden);
+      setPreferencias(previo);
       setAviso(mensajeError(fallo, "No se pudo guardar tu preferencia del tablero."));
     }
   };
 
   const filtrados = useMemo(() => {
     const terminos = normalizar(busqueda).split(/\s+/).filter(Boolean);
-    const estadosVigencia = VIGENCIA_ESTADOS[vigencia] ?? null;
 
     return tickets.filter((ticket) => {
       if (responsable && ticket.responsableId !== responsable) return false;
       if (ocultarSinAsignar && ticket.responsableId == null) return false;
-      if (estadosVigencia && !estadosVigencia.includes(ticket.venceEstado ?? "unknown")) return false;
       if (terminos.length === 0) return true;
 
       const indice = normalizar(
@@ -398,14 +500,23 @@ export default function TableroPage() {
 
       return terminos.every((termino) => indice.includes(termino));
     });
-  }, [tickets, busqueda, responsable, ocultarSinAsignar, vigencia]);
+  }, [tickets, busqueda, responsable, ocultarSinAsignar]);
 
   // Orden manual real (campo `position`): es el que se usa para persistir
-  // movimientos, aunque la vista esté ordenada alfabéticamente.
+  // movimientos, aunque la vista esté ordenada alfabéticamente. Aquí también
+  // se aplica la vigencia de cada columna.
   const porEstadoManual = useMemo(() => {
     const mapa = new Map();
 
     filtrados.forEach((ticket) => {
+      const { vigencia } = {
+        ...PREFERENCIAS_COLUMNA,
+        ...(preferencias[String(ticket.estadoId)] ?? {}),
+      };
+      const estadosVigencia = VIGENCIA_ESTADOS[vigencia] ?? null;
+
+      if (estadosVigencia && !estadosVigencia.includes(ticket.venceEstado ?? "unknown")) return;
+
       const lista = mapa.get(ticket.estadoId) ?? [];
 
       lista.push(ticket);
@@ -421,22 +532,43 @@ export default function TableroPage() {
     );
 
     return mapa;
-  }, [filtrados]);
+  }, [filtrados, preferencias]);
 
-  // Orden visible: manual o alfabético, sin tocar las posiciones guardadas.
+  // Orden visible por columna: manual o alfabético, sin tocar las posiciones.
   const porEstado = useMemo(() => {
-    if (orden === "manual") return porEstadoManual;
-
-    const comparador =
-      orden === "alfabetico_desc" ? (a, c) => compararAlfabetico(c, a) : compararAlfabetico;
     const mapa = new Map();
 
     porEstadoManual.forEach((lista, estadoId) => {
+      const { orden } = {
+        ...PREFERENCIAS_COLUMNA,
+        ...(preferencias[String(estadoId)] ?? {}),
+      };
+
+      if (orden === "manual") {
+        mapa.set(estadoId, lista);
+        return;
+      }
+
+      const comparador =
+        orden === "alfabetico_desc" ? (a, c) => compararAlfabetico(c, a) : compararAlfabetico;
+
       mapa.set(estadoId, [...lista].sort(comparador));
     });
 
     return mapa;
-  }, [porEstadoManual, orden]);
+  }, [porEstadoManual, preferencias]);
+
+  const visibles = useMemo(() => {
+    let total = 0;
+    let vencidos = 0;
+
+    porEstado.forEach((lista) => {
+      total += lista.length;
+      vencidos += lista.filter((ticket) => ticket.venceEstado === "overdue").length;
+    });
+
+    return { total, vencidos };
+  }, [porEstado]);
 
   const primerEstadoId = columnas[0]?.id ?? null;
 
@@ -474,7 +606,7 @@ export default function TableroPage() {
     const base = (mismoEstado ? listaOrigen : porEstadoManual.get(destino.id) ?? []).filter(
       (item) => item.id !== ticket.id,
     );
-    const ordenManual = orden === "manual";
+    const ordenManual = preferenciaColumna(destino.id).orden === "manual";
 
     // Con orden alfabético la posición manual no manda en pantalla: soltar en
     // la misma columna no cambia nada y entrar a otra columna va al final.
@@ -590,7 +722,6 @@ export default function TableroPage() {
     contenedorRef: tableroRef,
   });
 
-  const vencidos = filtrados.filter((ticket) => ticket.venceEstado === "overdue").length;
   const ultimoArrastreRef = useRef(0);
   const abrirTicket = (ticket) => {
     if (performance.now() - ultimoArrastreRef.current < 350) return;
@@ -603,7 +734,7 @@ export default function TableroPage() {
       <Box sx={{ px: 3, pt: 2.5, pb: 2 }}>
         <PageHeader
           titulo="Tablero"
-          descripcion={`${filtrados.length} tickets · ${vencidos} vencidos${puedeMover ? " · arrastra una tarjeta para cambiar de estado" : ""}`}
+          descripcion={`${visibles.total} tickets · ${visibles.vencidos} vencidos${puedeMover ? " · arrastra una tarjeta para cambiar de estado" : ""}`}
         >
           <SearchField
             valor={busqueda}
@@ -611,38 +742,6 @@ export default function TableroPage() {
             placeholder="Buscar folio, cliente o etiqueta"
             ancho={240}
           />
-
-          <TextField
-            select
-            size="small"
-            label="Vigencia"
-            value={vigencia}
-            onChange={(evento) => guardarPreferencia({ vigencia: evento.target.value })}
-            sx={{ width: 184 }}
-            slotProps={{ inputLabel: { shrink: true } }}
-          >
-            {VIGENCIAS.map((opcion) => (
-              <MenuItem key={opcion.valor} value={opcion.valor}>
-                {opcion.etiqueta}
-              </MenuItem>
-            ))}
-          </TextField>
-
-          <TextField
-            select
-            size="small"
-            label="Orden"
-            value={orden}
-            onChange={(evento) => guardarPreferencia({ orden: evento.target.value })}
-            sx={{ width: 172 }}
-            slotProps={{ inputLabel: { shrink: true } }}
-          >
-            {ORDENES.map((opcion) => (
-              <MenuItem key={opcion.valor} value={opcion.valor}>
-                {opcion.etiqueta}
-              </MenuItem>
-            ))}
-          </TextField>
 
           {esGestor && sinAsignar > 0 && (
             <Tooltip
@@ -811,7 +910,10 @@ export default function TableroPage() {
               indiceFantasma={indiceDestino}
               ticketArrastradoId={arrastre?.ticket?.id ?? null}
               destacado={destacado}
-              huecoAlFinal={orden !== "manual"}
+              huecoAlFinal={preferenciaColumna(columna.id).orden !== "manual"}
+              preferencia={preferenciaColumna(columna.id)}
+              onCambiarOrden={(valor) => cambiarPreferenciaColumna(columna.id, { orden: valor })}
+              onCambiarVigencia={(valor) => cambiarPreferenciaColumna(columna.id, { vigencia: valor })}
             />
           ))}
       </Box>
