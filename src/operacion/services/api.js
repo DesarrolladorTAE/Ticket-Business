@@ -300,6 +300,9 @@ export const actualizarPerfil = (payload) => http.put("/profile", payload);
 export const actualizarContrasena = (payload) => http.put("/profile/password", payload);
 export const actualizarPreferenciaMensaje = (valor) =>
   http.patch("/profile/message-preference", { default_internal_note: valor });
+/** Preferencias del tablero por usuario: filtro de vigencia y orden. */
+export const actualizarPreferenciasTablero = (payload) =>
+  http.patch("/profile/board-preferences", payload);
 export const actualizarAvatar = (archivo) => {
   const datos = new FormData();
   datos.append("avatar", archivo);
