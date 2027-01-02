@@ -148,7 +148,18 @@ export default function OperationShell() {
   };
 
   return (
-    <Box sx={{ display: "flex", height: "100%", overflow: "hidden", backgroundColor: "background.default" }}>
+    <Box
+      sx={{
+        display: "flex",
+        // Altura explícita del viewport: no depende de que `#root` tenga
+        // altura definida, así el marco siempre llega hasta el fondo.
+        height: "100vh",
+        minHeight: 0,
+        "@supports (height: 100dvh)": { height: "100dvh" },
+        overflow: "hidden",
+        backgroundColor: "background.default",
+      }}
+    >
       <Box
         component="aside"
         sx={{
@@ -158,7 +169,7 @@ export default function OperationShell() {
           flexDirection: "column",
           backgroundColor: "surface.nav",
           borderRight: 1,
-          borderColor: "divider",
+          borderColor: "surface.dividerStrong",
           transition: "width 160ms ease",
           overflow: "hidden",
         }}
@@ -361,8 +372,26 @@ export default function OperationShell() {
         </Menu>
       </Box>
 
-      <Box component="main" sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-        <Outlet />
+      <Box
+        component="main"
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 0,
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          backgroundColor: "background.default",
+        }}
+      >
+        {/*
+         * El apartado de la página ocupa todo el alto restante y es el único
+         * que hace scroll; así el fondo del contenido llega hasta el borde
+         * inferior del viewport y queda delimitado por el marco de navegación.
+         */}
+        <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+          <Outlet />
+        </Box>
       </Box>
     </Box>
   );
