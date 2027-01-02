@@ -87,7 +87,7 @@ export default function DescripcionConVista({
           placeholder={placeholder}
           size="small"
           helperText={ayuda}
-          FormHelperTextProps={{ sx: { mx: 0 } }}
+          slotProps={{ formHelperText: { sx: { mx: 0 } } }}
         />
       )}
 

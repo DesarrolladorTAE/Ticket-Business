@@ -27,6 +27,7 @@ import {
 import { alpha } from "@mui/material/styles";
 
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
+import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import GroupAddRoundedIcon from "@mui/icons-material/GroupAddRounded";
@@ -63,6 +64,7 @@ import { ROLES, normalizarRol } from "../services/adapters";
 import { mensajeError, useAsyncData } from "../hooks/useAsyncData";
 import MediaUploader from "../components/MediaUploader";
 import BotonCopiarMarkdown from "../components/BotonCopiarMarkdown";
+import EditarTicketDialog from "../components/EditarTicketDialog";
 import { construirMarkdownTicket } from "../services/markdownTicket";
 import Markdown from "../../components/Markdown";
 import { tipoDeMedia } from "../../modules/tickets/media";
@@ -414,6 +416,7 @@ export default function TicketDetallePage() {
   const [aviso, setAviso] = useState(null);
   const [menuEstado, setMenuEstado] = useState(null);
   const [dialogoAsignar, setDialogoAsignar] = useState(false);
+  const [dialogoEditar, setDialogoEditar] = useState(false);
   const [menuEtiquetas, setMenuEtiquetas] = useState(null);
   const [menuAcciones, setMenuAcciones] = useState(null);
   const [confirmarBorrado, setConfirmarBorrado] = useState(false);
@@ -564,6 +567,18 @@ export default function TicketDetallePage() {
               onClick={abrirAsignacion}
             >
               Asignar
+            </Button>
+          )}
+
+          {gestiona && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<EditRoundedIcon />}
+              disabled={ocupado}
+              onClick={() => setDialogoEditar(true)}
+            >
+              Editar
             </Button>
           )}
 
@@ -788,18 +803,27 @@ export default function TicketDetallePage() {
                 <PriorityBars nombre={ticket.prioridad} mostrarTexto />
               </Campo>
 
-              <Campo etiqueta="Vence">
-                <Typography
-                  variant="body2"
-                  sx={(theme) => ({
-                    color:
-                      ticket.venceEstado === "overdue"
-                        ? theme.palette.priority.urgente.main
-                        : theme.palette.text.primary,
-                  })}
-                >
-                  {fechaCorta(ticket.vence)} {ticket.venceEtiqueta ? `· ${ticket.venceEtiqueta}` : ""}
-                </Typography>
+              <Campo etiqueta="Fecha final de entrega">
+                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
+                  <Typography
+                    variant="body2"
+                    sx={(theme) => ({
+                      color:
+                        ticket.venceEstado === "overdue"
+                          ? theme.palette.priority.urgente.main
+                          : theme.palette.text.primary,
+                    })}
+                  >
+                    {ticket.vence ? fechaCorta(ticket.vence) : "Sin fecha"}
+                    {ticket.vence && ticket.venceEtiqueta ? ` · ${ticket.venceEtiqueta}` : ""}
+                  </Typography>
+
+                  {gestiona && (
+                    <Button size="small" onClick={() => setDialogoEditar(true)} sx={{ minWidth: 0 }}>
+                      Editar
+                    </Button>
+                  )}
+                </Box>
               </Campo>
 
               <Campo etiqueta="Cliente">
@@ -960,6 +984,24 @@ export default function TicketDetallePage() {
         />
       )}
 
+      {dialogoEditar && (
+        <EditarTicketDialog
+          abierto={dialogoEditar}
+          ticket={ticket}
+          estados={estados}
+          agentes={agentes}
+          catalogoEtiquetas={catalogoEtiquetas}
+          etiquetasTicket={etiquetasTicket}
+          onCerrar={() => setDialogoEditar(false)}
+          onGuardado={(mensaje) => {
+            setDialogoEditar(false);
+            setAviso(mensaje ?? null);
+            recargar();
+          }}
+          onRecargar={recargar}
+        />
+      )}
+
       <Menu anchorEl={menuEstado} open={Boolean(menuEstado)} onClose={() => setMenuEstado(null)}>
         {estados.map((estado) => (
           <MenuItem
@@ -999,6 +1041,16 @@ export default function TicketDetallePage() {
         >
           Ir al listado
         </MenuItem>
+        {gestiona && (
+          <MenuItem
+            onClick={() => {
+              setMenuAcciones(null);
+              setDialogoEditar(true);
+            }}
+          >
+            Editar ticket
+          </MenuItem>
+        )}
         {gestiona && (
           <MenuItem
             sx={(theme) => ({ color: theme.palette.priority.urgente.main })}

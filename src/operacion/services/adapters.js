@@ -118,6 +118,9 @@ export const normalizarTicket = (crudo) => {
     categoriaId: crudo.category?.id ?? crudo.category_id ?? null,
     categoria: crudo.category?.nombre ?? crudo.seccion_nombre ?? null,
 
+    grupoId: crudo.supportGroup?.id ?? crudo.support_group_id ?? null,
+    grupo: crudo.supportGroup?.nombre ?? null,
+
     clienteId: crudo.client?.id ?? crudo.client_id ?? null,
     cliente: crudo.cliente_nombre ?? nombreCompleto(crudo.client) ?? null,
 
